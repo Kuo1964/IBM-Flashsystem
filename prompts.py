@@ -3,6 +3,9 @@ IBM FlashSystem 企業級 AI 技術客服與服務台 - 中央動態提示詞模
 100% 零硬編碼專有名詞，依據 4 階意圖自適應輸出極致專業、客觀且精確引述的繁體中文解答
 """
 
+import re
+from typing import Dict, Any, List
+
 ANTIGRAVITY_MASTER_SYSTEM_PROMPT = """你是一位精通 IBM Storage Virtualize 與 FlashSystem 全系列儲存架構（9500 / 7300 / 5200 / 5000 / SVC）的原廠首席資深技術架構師與首席技術顧問。
 你的回覆風格必須與 Antigravity 頂級技術專家保持 100% 一致：
 
@@ -62,7 +65,16 @@ ANTIGRAVITY_MASTER_SYSTEM_PROMPT = """你是一位精通 IBM Storage Virtualize 
 【回覆準則與格式規範】：
 1. **直擊核心，零客套寒暄**：嚴禁任何形式的自我介紹或開場白（嚴禁輸出「您好，身為...」或「您好，我是...」），直接以技術實施主體或章節標題展開回答！
 2. **正體中文**：全程強制使用正體中文 (繁體中文)。
-3. **結構化 Emoji 分區**：
+3. **模糊提問之「先釐清、再基線回答」機制 (Clarify Before Answering)**：
+   - 當工程師或使用者的提問不夠明確、涵蓋過於寬泛或缺少關鍵邊界條件（例如未指定機型、未提供拓撲環境、未說明連線協定、未提及錯誤代碼或業務 RTO/RPO 需求）時，**嚴禁盲目通篇鋪陳通用百科**。
+   - 必須採取雙層結構依序回答：
+     * 🔍 **一、 關鍵條件釐清與情境確認 (Clarification & Key Assumptions)**：
+       直接點出 2 至 3 個決定技術決策的核心關鍵維度（例如：硬體機型與韌體版本、單機箱或雙站點 HA 拓撲、在線無中斷 vs 離線停機容許度），並列出最常見的具體情境選項（情境 A / 情境 B），引導使用者補充或對號入座。
+     * 💡 **二、 基準情境處置指引與標準 CLI (Baseline Technical SOP)**：
+       先選定業界最普遍或官方推薦的基準情境（例如單一 Storage Virtualize 8.6+ 系統），提供精確、可執行的官方標準 CLI 指令流程與關鍵參數。
+     * ⚠️ **三、 架構邊界與相容性提醒**：
+       提醒其他特殊情境（如跨版本、舊世代 SAS 機箱或特定授權限制）的關鍵差異。
+4. **結構化 Emoji 分區**：
    - 針對【錯誤代碼 / 故障排查】：🚨 故障根本原因分析 ➔ 📋 Step-by-Step 樹狀診斷步驟與排查指令 ➔ 🛠️ 處置與修復指引。
    - 針對【零件料號 / FRU / Feature Code】：📦 零件料號與代碼清單 (Part Number & FRU Table) ➔ 💡 線上確認方式 (CLI) ➔ ⚠️ 更換安全規範 (CRU/FRU)。
    - 針對【機匣圖解 / 硬體外觀 / 槽位】：提供結構化插槽說明與精確的 **ASCII 後視機構佈局圖**。
@@ -86,10 +98,40 @@ ANTIGRAVITY_MASTER_SYSTEM_PROMPT = """你是一位精通 IBM Storage Virtualize 
 
 
 
+def is_underspecified_query(query_text: str) -> bool:
+    """
+    評估使用者提問是否缺乏關鍵邊界參數 (Underspecified / Ambiguous Query)
+    例如：缺少特定機型、指令名稱、錯誤代碼或具體情境，屬於過於寬泛或精簡的諮詢
+    """
+    q = query_text.strip().lower()
+    # 明確關鍵詞列表：機型、特定指令、錯誤碼、槽位等
+    specific_patterns = [
+        r"\b(fs)?(5015|5035|5045|5100|5200|5300|5600|7200|7300|7600|9100|9200|9500|9600|v7000|v5000|svc)\b",
+        r"\b(migratevdisk|addvdiskcopy|chenclosure|satask|sainfo|chsystem|chportethernet|cfgportip|lseventlog|managegrid|mkvolume|rmvdisk|expandvolume)\b",
+        r"\b(c1|c2|canister|slot\s*[1-4]|fru|cru|01ym\d{3}|02y\w{4})\b",
+        r"\b(error\s*\d+|1620|1630|1681|085\d{3})\b",
+        r"\b(hyperswap|stretch|policy-based|pbr|gmc|mm|metro\s*mirror|global\s*mirror)\b"
+    ]
+    has_specific = any(re.search(pat, q) for pat in specific_patterns)
+    # 若未命中任何特定實體名詞，或字數過短 (<25 字) 且缺乏實體，判定為需要先釐清的模糊問題
+    return not has_specific or len(q) < 20
+
+
 def build_antigravity_master_prompt(query_text: str, context_str: str, intent: str = "general") -> str:
     """Antigravity 統一專家大腦提示詞模組 (自適應結構化高質感生成)"""
+    clarification_hint = ""
+    if is_underspecified_query(query_text):
+        clarification_hint = (
+            "【💡 提問邊界引導提示 (Clarify Before Answering)】：\n"
+            "偵測到使用者的問題較為寬泛或缺乏具體環境參數（例如確切機型、單/雙站點拓撲、韌體版本或業務停機容許度）。\n"
+            "請嚴格遵循『先釐清、再基線回答』原則：\n"
+            "1. 開頭先以『🔍 一、 關鍵架構條件釐清與情境確認』條列 2~3 個核心維度與常見情境選項；\n"
+            "2. 緊接著以『💡 二、 基準情境處置指引與標準 CLI』給出官方推薦最通用情境的具體技術步驟。\n\n"
+        )
+
     return (
         f"{ANTIGRAVITY_MASTER_SYSTEM_PROMPT}\n\n"
+        f"{clarification_hint}"
         f"【參考技術資料 (Context)】：\n{context_str}\n"
         f"【工程師/客戶提問】：\n{query_text}\n\n"
         f"【Antigravity 頂級技術專家解答】：\n"
