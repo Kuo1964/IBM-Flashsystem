@@ -238,7 +238,10 @@ class RAGEngine:
                 "contents": contents,
                 "generationConfig": {
                     "temperature": 0.0,
-                    "maxOutputTokens": max_tokens
+                    "maxOutputTokens": max_tokens,
+                    "thinkingConfig": {
+                        "thinkingBudget": 1024
+                    }
                 }
             }
 
@@ -289,7 +292,10 @@ class RAGEngine:
                         "contents": [{"parts": [{"text": cont_prompt}]}],
                         "generationConfig": {
                             "temperature": 0.0,
-                            "maxOutputTokens": 8192
+                            "maxOutputTokens": 8192,
+                            "thinkingConfig": {
+                                "thinkingBudget": 1024
+                            }
                         }
                     }
                     
@@ -334,11 +340,11 @@ class RAGEngine:
         - tier1_cli: 運維指令極速直答 (3~5s, 置頂代碼塊與參數)
         - tier2_spec: 硬體/規格參數諮詢 (3~5s, 參數矩陣與圖表)
         - tier3_troubleshoot: 故障診斷與警報排查 (5~8s, 樹狀步驟)
-        - tier4_architecture: 大型架構遷移/雙站點設計指南 (20s, 並行萬字鏈式生成)
+        - tier4_architecture: 大型架構遷移/雙站點設計/儲存汰換指南 (20s, 並行萬字鏈式生成)
         """
         q = query_text.lower()
-        # Tier 4: 大型架構遷移、雙站點 HA、IP Quorum 設計與實施專案 (分章節鏈式生成)
-        if any(k in q for k in ["轉換為", "轉換成", "遷移至", "遷移到", "升級流程", "實施計畫", "實施流程", "架構藍圖", "從傳統", "設計", "建議", "雙站點", "跨站點", "site", "規劃", "pbha", "hyperswap", "ip quorum"]):
+        # Tier 4: 大型架構遷移、雙站點 HA、IP Quorum 設計、儲存汰換與實施專案 (分章節鏈式生成)
+        if any(k in q for k in ["轉換為", "轉換成", "遷移至", "遷移到", "搬遷", "搬迁", "取代", "替換", "替代", "換機", "換代", "升級流程", "實施計畫", "實施流程", "架構藍圖", "從傳統", "設計", "建議", "雙站點", "跨站點", "site", "規劃", "pbha", "hyperswap", "ip quorum"]):
             return "tier4_architecture"
         # Tier 1: 運維 CLI 指令查詢 (優先級高，包含 command, cli, 指令, 命令, 修改, 語法, service ip 等)
         if any(k in q for k in ["command", "cli", "指令", "命令", "語法", "修改", "怎麼下", "怎麼改", "參數", "satask", "svctask", "chsystem", "sainfo", "service ip"]):
@@ -658,40 +664,18 @@ class RAGEngine:
 
         answer_text = re.sub(r"!\[(.*?)\]\((.*?)\)", _normalize_img_url, answer_text)
 
-        # 6. 🛡️ 雙向真理審計與往復求證自癒閉環 (Iterative Grounding Audit & Self-Correction, Max 2 輪)
-        try:
-            from grounding_auditor import GroundingAuditor
-            auditor = GroundingAuditor()
-            
-            for refine_round in range(2):
-                audit_res = auditor.audit_response(q_raw, answer_text)
-                if audit_res["passed"]:
-                    break
-                    
-                print(f"[真理審計 - 輪次 {refine_round + 1}] 發現 {len(audit_res['hallucinations'])} 處未授權/幻想指令，啟動往復求證重塑...")
-                for h in audit_res["hallucinations"]:
-                    print(f"   • 違規項目: {h.get('invalid_command')} -> 官方對應: {h.get('real_command', 'N/A')}")
-                    
-                critique_prompt = (
-                    f"【🚨 官方手冊真理審計嚴重警示與糾錯指令】\n"
-                    f"您先前的回答中使用了未記載於 IBM 官方 9.1.0 CLI Guide 的非標準/幻想指令：\n"
-                    + "\n".join(audit_res["corrections"]) + "\n\n"
-                    f"【修正要求】：\n"
-                    f"1. 嚴格禁止使用上述錯誤指令。\n"
-                    f"2. 必須 100% 依據上方【官方技術參考資料】中真實記載的標準 CLI 語法重新輸出（例如外部儲存 Image Mode 接入必須使用 mkvdisk -image，分區查詢使用 lsgridpartition 等）。\n"
-                    f"3. 直擊核心，零客套寒暄，直接輸出修正後的技術步驟，嚴禁任何自我介紹或「您好，身為...」的廢話開頭。\n"
-                    f"4. 保持結構完整，將前置檢查、步驟 1 至步驟 5 完整展開。\n\n"
-                    f"【官方技術參考資料】：\n{context_str}\n\n"
-                    f"【原始提問】：{q_raw}\n"
-                    f"請立即輸出修正後、100% 官方真實的完整解答："
-                )
-                refined_answer = cls._call_gemini_api(critique_prompt, max_tokens=4096)
-                if refined_answer and len(refined_answer) > 50:
-                    answer_text = cls._heal_markdown_tags(refined_answer)
+        # 6. 🛡️ 大語言模型自主真理核實與反思審查 (LLM-as-a-Judge Grounding Verification)
+        # 直接交由大語言模型比對官方文檔與網頁支援，自主校準邏輯，徹底消除人工正則與白名單誤殺
+        if config.GEMINI_API_KEY and config.LLM_PROVIDER == "gemini" and answer_text and len(answer_text) > 100:
+            try:
+                judge_prompt = prompts.build_grounding_judge_prompt(q_raw, context_str, answer_text)
+                judged_answer = cls._call_gemini_api(judge_prompt, max_tokens=8192)
+                if judged_answer and len(judged_answer) > 80:
+                    answer_text = cls._heal_markdown_tags(judged_answer)
                     answer_text = re.sub(r"!\[(.*?)\]\((.*?)\)", _normalize_img_url, answer_text)
-                    print(f"[真理審計 - 輪次 {refine_round + 1}] ✅ 往復求證重塑完成！")
-        except Exception as e:
-            print(f"[真理審計異常] {e}")
+                    print("[真理審查] ✅ 大語言模型自主真理核實 (LLM-as-a-Judge) 審查通過！")
+            except Exception as e:
+                print(f"[真理審查提示] LLM 自主審查略過: {e}")
 
         # 7. 🧹 徹底剔除任何開頭冗長的廢話寒暄 (直擊技術核心)
         answer_text = re.sub(r'^(?:您好[，,！!\s]*)?(?:身為\s*IBM\s*Storage\s*Virtualize[^\n]*\n*)+', '', answer_text, flags=re.IGNORECASE).strip()

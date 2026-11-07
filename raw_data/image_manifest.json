@@ -3054,5 +3054,1061 @@
     "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/fs7200_pdfguide/page_50_img_0.jpg",
     "summary_len": 1005,
     "engine": "Ollama (llava)"
+  },
+  "9.1.2_svc_bkmap_cliguidebk_p1_img1": {
+    "status": "success",
+    "pdf": "9.1.2_svc_bkmap_cliguidebk",
+    "page": 1,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_svc_bkmap_cliguidebk/page_1_img_1.jpg",
+    "summary_len": 761,
+    "engine": "Ollama (llava)"
+  },
+  "sg248542_p1007_img0": {
+    "status": "success",
+    "pdf": "sg248542",
+    "page": 1007,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/sg248542/page_1007_img_0.jpg",
+    "summary_len": 787,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.1_troubleshooting_pdfguide_p1_img1": {
+    "status": "success",
+    "pdf": "8.7.1_troubleshooting_pdfguide",
+    "page": 1,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.1_troubleshooting_pdfguide/page_1_img_1.jpg",
+    "summary_len": 1001,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_concept_pdfguide_p263_img0": {
+    "status": "success",
+    "pdf": "9.1.0_concept_pdfguide",
+    "page": 263,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_concept_pdfguide/page_263_img_0.jpg",
+    "summary_len": 1018,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_concept_pdfguide_p1_img1": {
+    "status": "success",
+    "pdf": "9.1.0_concept_pdfguide",
+    "page": 1,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_concept_pdfguide/page_1_img_1.jpg",
+    "summary_len": 870,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_concept_pdfguide_p239_img0": {
+    "status": "success",
+    "pdf": "9.1.0_concept_pdfguide",
+    "page": 239,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_concept_pdfguide/page_239_img_0.jpg",
+    "summary_len": 120,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_concept_pdfguide_p237_img0": {
+    "status": "success",
+    "pdf": "9.1.0_concept_pdfguide",
+    "page": 237,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_concept_pdfguide/page_237_img_0.jpg",
+    "summary_len": 919,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_concept_pdfguide_p56_img0": {
+    "status": "success",
+    "pdf": "9.1.0_concept_pdfguide",
+    "page": 56,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_concept_pdfguide/page_56_img_0.jpg",
+    "summary_len": 711,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_concept_pdfguide_p55_img0": {
+    "status": "success",
+    "pdf": "9.1.0_concept_pdfguide",
+    "page": 55,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_concept_pdfguide/page_55_img_0.jpg",
+    "summary_len": 1192,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_troubleshooting_pdfguide_p1_img1": {
+    "status": "success",
+    "pdf": "9.1.3_troubleshooting_pdfguide",
+    "page": 1,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_troubleshooting_pdfguide/page_1_img_1.jpg",
+    "summary_len": 64,
+    "engine": "Ollama (llava)"
+  },
+  "fs7300_install_poster_p2_img21": {
+    "status": "success",
+    "pdf": "fs7300_install_poster",
+    "page": 2,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/fs7300_install_poster/page_2_img_21.jpg",
+    "summary_len": 30,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_concept_pdfguide_p259_img0": {
+    "status": "success",
+    "pdf": "9.1.1_concept_pdfguide",
+    "page": 259,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_concept_pdfguide/page_259_img_0.jpg",
+    "summary_len": 796,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_concept_pdfguide_p1_img1": {
+    "status": "success",
+    "pdf": "9.1.1_concept_pdfguide",
+    "page": 1,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_concept_pdfguide/page_1_img_1.jpg",
+    "summary_len": 915,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_concept_pdfguide_p235_img0": {
+    "status": "success",
+    "pdf": "9.1.1_concept_pdfguide",
+    "page": 235,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_concept_pdfguide/page_235_img_0.jpg",
+    "summary_len": 2683,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_concept_pdfguide_p233_img0": {
+    "status": "success",
+    "pdf": "9.1.1_concept_pdfguide",
+    "page": 233,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_concept_pdfguide/page_233_img_0.jpg",
+    "summary_len": 932,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_concept_pdfguide_p58_img0": {
+    "status": "success",
+    "pdf": "9.1.1_concept_pdfguide",
+    "page": 58,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_concept_pdfguide/page_58_img_0.jpg",
+    "summary_len": 845,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_concept_pdfguide_p57_img0": {
+    "status": "success",
+    "pdf": "9.1.1_concept_pdfguide",
+    "page": 57,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_concept_pdfguide/page_57_img_0.jpg",
+    "summary_len": 580,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.3_fs9500_pdfguide_p183_img0": {
+    "status": "success",
+    "pdf": "8.7.3_fs9500_pdfguide",
+    "page": 183,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.3_fs9500_pdfguide/page_183_img_0.jpg",
+    "summary_len": 966,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.3_fs9500_pdfguide_p58_img0": {
+    "status": "success",
+    "pdf": "8.7.3_fs9500_pdfguide",
+    "page": 58,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.3_fs9500_pdfguide/page_58_img_0.jpg",
+    "summary_len": 1258,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.3_fs9500_pdfguide_p186_img1": {
+    "status": "success",
+    "pdf": "8.7.3_fs9500_pdfguide",
+    "page": 186,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.3_fs9500_pdfguide/page_186_img_1.jpg",
+    "summary_len": 775,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.3_fs9500_pdfguide_p187_img0": {
+    "status": "success",
+    "pdf": "8.7.3_fs9500_pdfguide",
+    "page": 187,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.3_fs9500_pdfguide/page_187_img_0.jpg",
+    "summary_len": 997,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.3_fs9500_pdfguide_p127_img0": {
+    "status": "success",
+    "pdf": "8.7.3_fs9500_pdfguide",
+    "page": 127,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.3_fs9500_pdfguide/page_127_img_0.jpg",
+    "summary_len": 897,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.3_fs9500_pdfguide_p126_img0": {
+    "status": "success",
+    "pdf": "8.7.3_fs9500_pdfguide",
+    "page": 126,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.3_fs9500_pdfguide/page_126_img_0.jpg",
+    "summary_len": 999,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.1_concept_pdfguide_p1_img1": {
+    "status": "success",
+    "pdf": "8.7.1_concept_pdfguide",
+    "page": 1,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.1_concept_pdfguide/page_1_img_1.jpg",
+    "summary_len": 679,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.1_concept_pdfguide_p243_img0": {
+    "status": "success",
+    "pdf": "8.7.1_concept_pdfguide",
+    "page": 243,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.1_concept_pdfguide/page_243_img_0.jpg",
+    "summary_len": 358,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.1_concept_pdfguide_p57_img0": {
+    "status": "success",
+    "pdf": "8.7.1_concept_pdfguide",
+    "page": 57,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.1_concept_pdfguide/page_57_img_0.jpg",
+    "summary_len": 582,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.1_concept_pdfguide_p56_img0": {
+    "status": "success",
+    "pdf": "8.7.1_concept_pdfguide",
+    "page": 56,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.1_concept_pdfguide/page_56_img_0.jpg",
+    "summary_len": 837,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.1_concept_pdfguide_p236_img0": {
+    "status": "success",
+    "pdf": "8.7.1_concept_pdfguide",
+    "page": 236,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.1_concept_pdfguide/page_236_img_0.jpg",
+    "summary_len": 1020,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_troubleshooting_pdfguide_p1_img1": {
+    "status": "success",
+    "pdf": "9.1.0_troubleshooting_pdfguide",
+    "page": 1,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_troubleshooting_pdfguide/page_1_img_1.jpg",
+    "summary_len": 722,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.1_fs9200_pdfguide_p55_img0": {
+    "status": "success",
+    "pdf": "8.7.1_fs9200_pdfguide",
+    "page": 55,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.1_fs9200_pdfguide/page_55_img_0.jpg",
+    "summary_len": 868,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.1_fs9200_pdfguide_p60_img0": {
+    "status": "success",
+    "pdf": "8.7.1_fs9200_pdfguide",
+    "page": 60,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.1_fs9200_pdfguide/page_60_img_0.jpg",
+    "summary_len": 704,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.1_fs9200_pdfguide_p60_img1": {
+    "status": "success",
+    "pdf": "8.7.1_fs9200_pdfguide",
+    "page": 60,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.1_fs9200_pdfguide/page_60_img_1.jpg",
+    "summary_len": 666,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.1_fs9200_pdfguide_p146_img3": {
+    "status": "success",
+    "pdf": "8.7.1_fs9200_pdfguide",
+    "page": 146,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.1_fs9200_pdfguide/page_146_img_3.jpg",
+    "summary_len": 190,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.1_fs9200_pdfguide_p262_img0": {
+    "status": "success",
+    "pdf": "8.7.1_fs9200_pdfguide",
+    "page": 262,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.1_fs9200_pdfguide/page_262_img_0.jpg",
+    "summary_len": 783,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.1_fs9200_pdfguide_p263_img0": {
+    "status": "success",
+    "pdf": "8.7.1_fs9200_pdfguide",
+    "page": 263,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.1_fs9200_pdfguide/page_263_img_0.jpg",
+    "summary_len": 821,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_svc_bkmap_cliguidebk_p1_img1": {
+    "status": "success",
+    "pdf": "9.1.3_svc_bkmap_cliguidebk",
+    "page": 1,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_svc_bkmap_cliguidebk/page_1_img_1.jpg",
+    "summary_len": 713,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.3_fs9200_pdfguide_p55_img0": {
+    "status": "success",
+    "pdf": "8.7.3_fs9200_pdfguide",
+    "page": 55,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.3_fs9200_pdfguide/page_55_img_0.jpg",
+    "summary_len": 574,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.3_fs9200_pdfguide_p60_img0": {
+    "status": "success",
+    "pdf": "8.7.3_fs9200_pdfguide",
+    "page": 60,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.3_fs9200_pdfguide/page_60_img_0.jpg",
+    "summary_len": 786,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.3_fs9200_pdfguide_p60_img1": {
+    "status": "success",
+    "pdf": "8.7.3_fs9200_pdfguide",
+    "page": 60,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.3_fs9200_pdfguide/page_60_img_1.jpg",
+    "summary_len": 947,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.3_fs9200_pdfguide_p146_img3": {
+    "status": "success",
+    "pdf": "8.7.3_fs9200_pdfguide",
+    "page": 146,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.3_fs9200_pdfguide/page_146_img_3.jpg",
+    "summary_len": 924,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.3_fs9200_pdfguide_p262_img0": {
+    "status": "success",
+    "pdf": "8.7.3_fs9200_pdfguide",
+    "page": 262,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.3_fs9200_pdfguide/page_262_img_0.jpg",
+    "summary_len": 400,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.3_fs9200_pdfguide_p263_img0": {
+    "status": "success",
+    "pdf": "8.7.3_fs9200_pdfguide",
+    "page": 263,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.3_fs9200_pdfguide/page_263_img_0.jpg",
+    "summary_len": 835,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.1_fs9500_pdfguide_p183_img0": {
+    "status": "success",
+    "pdf": "8.7.1_fs9500_pdfguide",
+    "page": 183,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.1_fs9500_pdfguide/page_183_img_0.jpg",
+    "summary_len": 760,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.1_fs9500_pdfguide_p58_img0": {
+    "status": "success",
+    "pdf": "8.7.1_fs9500_pdfguide",
+    "page": 58,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.1_fs9500_pdfguide/page_58_img_0.jpg",
+    "summary_len": 879,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.1_fs9500_pdfguide_p186_img1": {
+    "status": "success",
+    "pdf": "8.7.1_fs9500_pdfguide",
+    "page": 186,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.1_fs9500_pdfguide/page_186_img_1.jpg",
+    "summary_len": 718,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.1_fs9500_pdfguide_p187_img0": {
+    "status": "success",
+    "pdf": "8.7.1_fs9500_pdfguide",
+    "page": 187,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.1_fs9500_pdfguide/page_187_img_0.jpg",
+    "summary_len": 1000,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.1_fs9500_pdfguide_p127_img0": {
+    "status": "success",
+    "pdf": "8.7.1_fs9500_pdfguide",
+    "page": 127,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.1_fs9500_pdfguide/page_127_img_0.jpg",
+    "summary_len": 942,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.1_fs9500_pdfguide_p126_img0": {
+    "status": "success",
+    "pdf": "8.7.1_fs9500_pdfguide",
+    "page": 126,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.1_fs9500_pdfguide/page_126_img_0.jpg",
+    "summary_len": 1003,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_troubleshooting_pdfguide_p1_img1": {
+    "status": "success",
+    "pdf": "9.1.1_troubleshooting_pdfguide",
+    "page": 1,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_troubleshooting_pdfguide/page_1_img_1.jpg",
+    "summary_len": 1174,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_concept_pdfguide_p257_img0": {
+    "status": "success",
+    "pdf": "9.1.2_concept_pdfguide",
+    "page": 257,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_concept_pdfguide/page_257_img_0.jpg",
+    "summary_len": 972,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_concept_pdfguide_p1_img1": {
+    "status": "success",
+    "pdf": "9.1.2_concept_pdfguide",
+    "page": 1,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_concept_pdfguide/page_1_img_1.jpg",
+    "summary_len": 1165,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_concept_pdfguide_p231_img0": {
+    "status": "success",
+    "pdf": "9.1.2_concept_pdfguide",
+    "page": 231,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_concept_pdfguide/page_231_img_0.jpg",
+    "summary_len": 987,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_concept_pdfguide_p229_img0": {
+    "status": "success",
+    "pdf": "9.1.2_concept_pdfguide",
+    "page": 229,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_concept_pdfguide/page_229_img_0.jpg",
+    "summary_len": 984,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_concept_pdfguide_p58_img0": {
+    "status": "success",
+    "pdf": "9.1.2_concept_pdfguide",
+    "page": 58,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_concept_pdfguide/page_58_img_0.jpg",
+    "summary_len": 649,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_concept_pdfguide_p57_img0": {
+    "status": "success",
+    "pdf": "9.1.2_concept_pdfguide",
+    "page": 57,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_concept_pdfguide/page_57_img_0.jpg",
+    "summary_len": 529,
+    "engine": "Ollama (llava)"
+  },
+  "redp5704_p19_img0": {
+    "status": "success",
+    "pdf": "redp5704",
+    "page": 19,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/redp5704/page_19_img_0.jpg",
+    "summary_len": 972,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_fs9200_pdfguide_p57_img0": {
+    "status": "success",
+    "pdf": "9.1.1_fs9200_pdfguide",
+    "page": 57,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_fs9200_pdfguide/page_57_img_0.jpg",
+    "summary_len": 152,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_fs9200_pdfguide_p62_img0": {
+    "status": "success",
+    "pdf": "9.1.1_fs9200_pdfguide",
+    "page": 62,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_fs9200_pdfguide/page_62_img_0.jpg",
+    "summary_len": 1201,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_fs9200_pdfguide_p62_img1": {
+    "status": "success",
+    "pdf": "9.1.1_fs9200_pdfguide",
+    "page": 62,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_fs9200_pdfguide/page_62_img_1.jpg",
+    "summary_len": 906,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_fs9200_pdfguide_p148_img3": {
+    "status": "success",
+    "pdf": "9.1.1_fs9200_pdfguide",
+    "page": 148,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_fs9200_pdfguide/page_148_img_3.jpg",
+    "summary_len": 822,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_fs9200_pdfguide_p264_img0": {
+    "status": "success",
+    "pdf": "9.1.1_fs9200_pdfguide",
+    "page": 264,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_fs9200_pdfguide/page_264_img_0.jpg",
+    "summary_len": 896,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_fs9200_pdfguide_p265_img0": {
+    "status": "success",
+    "pdf": "9.1.1_fs9200_pdfguide",
+    "page": 265,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_fs9200_pdfguide/page_265_img_0.jpg",
+    "summary_len": 955,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_fs9200_pdfguide_p55_img0": {
+    "status": "success",
+    "pdf": "9.1.0_fs9200_pdfguide",
+    "page": 55,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_fs9200_pdfguide/page_55_img_0.jpg",
+    "summary_len": 649,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_fs9200_pdfguide_p60_img0": {
+    "status": "success",
+    "pdf": "9.1.0_fs9200_pdfguide",
+    "page": 60,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_fs9200_pdfguide/page_60_img_0.jpg",
+    "summary_len": 636,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_fs9200_pdfguide_p60_img1": {
+    "status": "success",
+    "pdf": "9.1.0_fs9200_pdfguide",
+    "page": 60,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_fs9200_pdfguide/page_60_img_1.jpg",
+    "summary_len": 913,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_fs9200_pdfguide_p146_img3": {
+    "status": "success",
+    "pdf": "9.1.0_fs9200_pdfguide",
+    "page": 146,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_fs9200_pdfguide/page_146_img_3.jpg",
+    "summary_len": 897,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_fs9200_pdfguide_p262_img0": {
+    "status": "success",
+    "pdf": "9.1.0_fs9200_pdfguide",
+    "page": 262,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_fs9200_pdfguide/page_262_img_0.jpg",
+    "summary_len": 1063,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_fs9200_pdfguide_p263_img0": {
+    "status": "success",
+    "pdf": "9.1.0_fs9200_pdfguide",
+    "page": 263,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_fs9200_pdfguide/page_263_img_0.jpg",
+    "summary_len": 744,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_fs9500_pdfguide_p187_img0": {
+    "status": "success",
+    "pdf": "9.1.2_fs9500_pdfguide",
+    "page": 187,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_fs9500_pdfguide/page_187_img_0.jpg",
+    "summary_len": 677,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_fs9500_pdfguide_p60_img0": {
+    "status": "success",
+    "pdf": "9.1.2_fs9500_pdfguide",
+    "page": 60,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_fs9500_pdfguide/page_60_img_0.jpg",
+    "summary_len": 611,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_fs9500_pdfguide_p55_img0": {
+    "status": "success",
+    "pdf": "9.1.2_fs9500_pdfguide",
+    "page": 55,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_fs9500_pdfguide/page_55_img_0.jpg",
+    "summary_len": 621,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_fs9500_pdfguide_p190_img1": {
+    "status": "success",
+    "pdf": "9.1.2_fs9500_pdfguide",
+    "page": 190,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_fs9500_pdfguide/page_190_img_1.jpg",
+    "summary_len": 991,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_fs9500_pdfguide_p191_img0": {
+    "status": "success",
+    "pdf": "9.1.2_fs9500_pdfguide",
+    "page": 191,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_fs9500_pdfguide/page_191_img_0.jpg",
+    "summary_len": 163,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_fs9500_pdfguide_p131_img0": {
+    "status": "success",
+    "pdf": "9.1.2_fs9500_pdfguide",
+    "page": 131,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_fs9500_pdfguide/page_131_img_0.jpg",
+    "summary_len": 738,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_fs9500_pdfguide_p185_img0": {
+    "status": "success",
+    "pdf": "9.1.1_fs9500_pdfguide",
+    "page": 185,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_fs9500_pdfguide/page_185_img_0.jpg",
+    "summary_len": 848,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_fs9500_pdfguide_p60_img0": {
+    "status": "success",
+    "pdf": "9.1.1_fs9500_pdfguide",
+    "page": 60,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_fs9500_pdfguide/page_60_img_0.jpg",
+    "summary_len": 924,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_fs9500_pdfguide_p188_img1": {
+    "status": "success",
+    "pdf": "9.1.1_fs9500_pdfguide",
+    "page": 188,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_fs9500_pdfguide/page_188_img_1.jpg",
+    "summary_len": 79,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_fs9500_pdfguide_p189_img0": {
+    "status": "success",
+    "pdf": "9.1.1_fs9500_pdfguide",
+    "page": 189,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_fs9500_pdfguide/page_189_img_0.jpg",
+    "summary_len": 903,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_fs9500_pdfguide_p129_img0": {
+    "status": "success",
+    "pdf": "9.1.1_fs9500_pdfguide",
+    "page": 129,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_fs9500_pdfguide/page_129_img_0.jpg",
+    "summary_len": 442,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_fs9500_pdfguide_p128_img0": {
+    "status": "success",
+    "pdf": "9.1.1_fs9500_pdfguide",
+    "page": 128,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_fs9500_pdfguide/page_128_img_0.jpg",
+    "summary_len": 784,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.1_svc_bkmap_cliguidebk_p1_img1": {
+    "status": "success",
+    "pdf": "9.1.1_svc_bkmap_cliguidebk",
+    "page": 1,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.1_svc_bkmap_cliguidebk/page_1_img_1.jpg",
+    "summary_len": 579,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_fs9500_pdfguide_p183_img0": {
+    "status": "success",
+    "pdf": "9.1.0_fs9500_pdfguide",
+    "page": 183,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_fs9500_pdfguide/page_183_img_0.jpg",
+    "summary_len": 1353,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_fs9500_pdfguide_p58_img0": {
+    "status": "success",
+    "pdf": "9.1.0_fs9500_pdfguide",
+    "page": 58,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_fs9500_pdfguide/page_58_img_0.jpg",
+    "summary_len": 994,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_fs9500_pdfguide_p186_img1": {
+    "status": "success",
+    "pdf": "9.1.0_fs9500_pdfguide",
+    "page": 186,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_fs9500_pdfguide/page_186_img_1.jpg",
+    "summary_len": 543,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_fs9500_pdfguide_p187_img0": {
+    "status": "success",
+    "pdf": "9.1.0_fs9500_pdfguide",
+    "page": 187,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_fs9500_pdfguide/page_187_img_0.jpg",
+    "summary_len": 164,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_fs9500_pdfguide_p127_img0": {
+    "status": "success",
+    "pdf": "9.1.0_fs9500_pdfguide",
+    "page": 127,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_fs9500_pdfguide/page_127_img_0.jpg",
+    "summary_len": 954,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_fs9500_pdfguide_p126_img0": {
+    "status": "success",
+    "pdf": "9.1.0_fs9500_pdfguide",
+    "page": 126,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_fs9500_pdfguide/page_126_img_0.jpg",
+    "summary_len": 733,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_fs9200_pdfguide_p57_img0": {
+    "status": "success",
+    "pdf": "9.1.2_fs9200_pdfguide",
+    "page": 57,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_fs9200_pdfguide/page_57_img_0.jpg",
+    "summary_len": 608,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_fs9200_pdfguide_p64_img0": {
+    "status": "success",
+    "pdf": "9.1.2_fs9200_pdfguide",
+    "page": 64,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_fs9200_pdfguide/page_64_img_0.jpg",
+    "summary_len": 1050,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_fs9200_pdfguide_p64_img1": {
+    "status": "success",
+    "pdf": "9.1.2_fs9200_pdfguide",
+    "page": 64,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_fs9200_pdfguide/page_64_img_1.jpg",
+    "summary_len": 924,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_fs9200_pdfguide_p150_img3": {
+    "status": "success",
+    "pdf": "9.1.2_fs9200_pdfguide",
+    "page": 150,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_fs9200_pdfguide/page_150_img_3.jpg",
+    "summary_len": 1348,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_fs9200_pdfguide_p266_img0": {
+    "status": "success",
+    "pdf": "9.1.2_fs9200_pdfguide",
+    "page": 266,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_fs9200_pdfguide/page_266_img_0.jpg",
+    "summary_len": 779,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_fs9200_pdfguide_p267_img0": {
+    "status": "success",
+    "pdf": "9.1.2_fs9200_pdfguide",
+    "page": 267,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_fs9200_pdfguide/page_267_img_0.jpg",
+    "summary_len": 681,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_troubleshooting_pdfguide_p1_img1": {
+    "status": "success",
+    "pdf": "9.1.2_troubleshooting_pdfguide",
+    "page": 1,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_troubleshooting_pdfguide/page_1_img_1.jpg",
+    "summary_len": 97,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_SVC_concept_pdfguide_p267_img0": {
+    "status": "success",
+    "pdf": "9.1.3_SVC_concept_pdfguide",
+    "page": 267,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_SVC_concept_pdfguide/page_267_img_0.jpg",
+    "summary_len": 876,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_SVC_concept_pdfguide_p514_img0": {
+    "status": "success",
+    "pdf": "9.1.3_SVC_concept_pdfguide",
+    "page": 514,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_SVC_concept_pdfguide/page_514_img_0.jpg",
+    "summary_len": 90,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_SVC_concept_pdfguide_p515_img0": {
+    "status": "success",
+    "pdf": "9.1.3_SVC_concept_pdfguide",
+    "page": 515,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_SVC_concept_pdfguide/page_515_img_0.jpg",
+    "summary_len": 1069,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_SVC_concept_pdfguide_p513_img1": {
+    "status": "success",
+    "pdf": "9.1.3_SVC_concept_pdfguide",
+    "page": 513,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_SVC_concept_pdfguide/page_513_img_1.jpg",
+    "summary_len": 868,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_SVC_concept_pdfguide_p513_img0": {
+    "status": "success",
+    "pdf": "9.1.3_SVC_concept_pdfguide",
+    "page": 513,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_SVC_concept_pdfguide/page_513_img_0.jpg",
+    "summary_len": 642,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_SVC_concept_pdfguide_p511_img0": {
+    "status": "success",
+    "pdf": "9.1.3_SVC_concept_pdfguide",
+    "page": 511,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_SVC_concept_pdfguide/page_511_img_0.jpg",
+    "summary_len": 756,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.3_concept_pdfguide_p271_img0": {
+    "status": "success",
+    "pdf": "8.7.3_concept_pdfguide",
+    "page": 271,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.3_concept_pdfguide/page_271_img_0.jpg",
+    "summary_len": 98,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.3_concept_pdfguide_p1_img1": {
+    "status": "success",
+    "pdf": "8.7.3_concept_pdfguide",
+    "page": 1,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.3_concept_pdfguide/page_1_img_1.jpg",
+    "summary_len": 668,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.3_concept_pdfguide_p247_img0": {
+    "status": "success",
+    "pdf": "8.7.3_concept_pdfguide",
+    "page": 247,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.3_concept_pdfguide/page_247_img_0.jpg",
+    "summary_len": 72,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.3_concept_pdfguide_p245_img0": {
+    "status": "success",
+    "pdf": "8.7.3_concept_pdfguide",
+    "page": 245,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.3_concept_pdfguide/page_245_img_0.jpg",
+    "summary_len": 762,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.3_concept_pdfguide_p57_img0": {
+    "status": "success",
+    "pdf": "8.7.3_concept_pdfguide",
+    "page": 57,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.3_concept_pdfguide/page_57_img_0.jpg",
+    "summary_len": 69,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_concept_pdfguide_p267_img0": {
+    "status": "success",
+    "pdf": "9.1.3_concept_pdfguide",
+    "page": 267,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_concept_pdfguide/page_267_img_0.jpg",
+    "summary_len": 614,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_concept_pdfguide_p514_img0": {
+    "status": "success",
+    "pdf": "9.1.3_concept_pdfguide",
+    "page": 514,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_concept_pdfguide/page_514_img_0.jpg",
+    "summary_len": 637,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_concept_pdfguide_p515_img0": {
+    "status": "success",
+    "pdf": "9.1.3_concept_pdfguide",
+    "page": 515,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_concept_pdfguide/page_515_img_0.jpg",
+    "summary_len": 56,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_concept_pdfguide_p513_img1": {
+    "status": "success",
+    "pdf": "9.1.3_concept_pdfguide",
+    "page": 513,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_concept_pdfguide/page_513_img_1.jpg",
+    "summary_len": 848,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_concept_pdfguide_p513_img0": {
+    "status": "success",
+    "pdf": "9.1.3_concept_pdfguide",
+    "page": 513,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_concept_pdfguide/page_513_img_0.jpg",
+    "summary_len": 916,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_concept_pdfguide_p511_img0": {
+    "status": "success",
+    "pdf": "9.1.3_concept_pdfguide",
+    "page": 511,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_concept_pdfguide/page_511_img_0.jpg",
+    "summary_len": 740,
+    "engine": "Ollama (llava)"
+  },
+  "sg248549_p204_img0": {
+    "status": "success",
+    "pdf": "sg248549",
+    "page": 204,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/sg248549/page_204_img_0.jpg",
+    "summary_len": 31,
+    "engine": "Ollama (llava)"
+  },
+  "sg248549_p205_img0": {
+    "status": "success",
+    "pdf": "sg248549",
+    "page": 205,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/sg248549/page_205_img_0.jpg",
+    "summary_len": 83,
+    "engine": "Ollama (llava)"
+  },
+  "sg248549_p189_img1": {
+    "status": "success",
+    "pdf": "sg248549",
+    "page": 189,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/sg248549/page_189_img_1.jpg",
+    "summary_len": 1157,
+    "engine": "Ollama (llava)"
+  },
+  "sg248549_p252_img0": {
+    "status": "success",
+    "pdf": "sg248549",
+    "page": 252,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/sg248549/page_252_img_0.jpg",
+    "summary_len": 82,
+    "engine": "Ollama (llava)"
+  },
+  "sg248549_p194_img0": {
+    "status": "success",
+    "pdf": "sg248549",
+    "page": 194,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/sg248549/page_194_img_0.jpg",
+    "summary_len": 57,
+    "engine": "Ollama (llava)"
+  },
+  "sg248549_p196_img0": {
+    "status": "success",
+    "pdf": "sg248549",
+    "page": 196,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/sg248549/page_196_img_0.jpg",
+    "summary_len": 669,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.3_svc_bkmap_cliguidebk_p1_img1": {
+    "status": "success",
+    "pdf": "8.7.3_svc_bkmap_cliguidebk",
+    "page": 1,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.3_svc_bkmap_cliguidebk/page_1_img_1.jpg",
+    "summary_len": 468,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.0_svc_bkmap_cliguidebk_p1_img1": {
+    "status": "success",
+    "pdf": "9.1.0_svc_bkmap_cliguidebk",
+    "page": 1,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.0_svc_bkmap_cliguidebk/page_1_img_1.jpg",
+    "summary_len": 1206,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_fs9600_pdfguide_p100_img0": {
+    "status": "success",
+    "pdf": "9.1.2_fs9600_pdfguide",
+    "page": 100,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_fs9600_pdfguide/page_100_img_0.jpg",
+    "summary_len": 672,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_fs9600_pdfguide_p96_img0": {
+    "status": "success",
+    "pdf": "9.1.2_fs9600_pdfguide",
+    "page": 96,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_fs9600_pdfguide/page_96_img_0.jpg",
+    "summary_len": 1047,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_fs9600_pdfguide_p67_img0": {
+    "status": "success",
+    "pdf": "9.1.2_fs9600_pdfguide",
+    "page": 67,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_fs9600_pdfguide/page_67_img_0.jpg",
+    "summary_len": 891,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_fs9600_pdfguide_p85_img1": {
+    "status": "success",
+    "pdf": "9.1.2_fs9600_pdfguide",
+    "page": 85,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_fs9600_pdfguide/page_85_img_1.jpg",
+    "summary_len": 1296,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_fs9600_pdfguide_p68_img1": {
+    "status": "success",
+    "pdf": "9.1.2_fs9600_pdfguide",
+    "page": 68,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_fs9600_pdfguide/page_68_img_1.jpg",
+    "summary_len": 699,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.2_fs9600_pdfguide_p83_img0": {
+    "status": "success",
+    "pdf": "9.1.2_fs9600_pdfguide",
+    "page": 83,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.2_fs9600_pdfguide/page_83_img_0.jpg",
+    "summary_len": 743,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_fs9600_pdfguide_p102_img0": {
+    "status": "success",
+    "pdf": "9.1.3_fs9600_pdfguide",
+    "page": 102,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_fs9600_pdfguide/page_102_img_0.jpg",
+    "summary_len": 646,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_fs9600_pdfguide_p98_img0": {
+    "status": "success",
+    "pdf": "9.1.3_fs9600_pdfguide",
+    "page": 98,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_fs9600_pdfguide/page_98_img_0.jpg",
+    "summary_len": 773,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_fs9600_pdfguide_p67_img0": {
+    "status": "success",
+    "pdf": "9.1.3_fs9600_pdfguide",
+    "page": 67,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_fs9600_pdfguide/page_67_img_0.jpg",
+    "summary_len": 691,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_fs9600_pdfguide_p87_img1": {
+    "status": "success",
+    "pdf": "9.1.3_fs9600_pdfguide",
+    "page": 87,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_fs9600_pdfguide/page_87_img_1.jpg",
+    "summary_len": 966,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_fs9600_pdfguide_p68_img1": {
+    "status": "success",
+    "pdf": "9.1.3_fs9600_pdfguide",
+    "page": 68,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_fs9600_pdfguide/page_68_img_1.jpg",
+    "summary_len": 1065,
+    "engine": "Ollama (llava)"
+  },
+  "9.1.3_fs9600_pdfguide_p85_img0": {
+    "status": "success",
+    "pdf": "9.1.3_fs9600_pdfguide",
+    "page": 85,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/9.1.3_fs9600_pdfguide/page_85_img_0.jpg",
+    "summary_len": 939,
+    "engine": "Ollama (llava)"
+  },
+  "8.7.3_troubleshooting_pdfguide_p1_img1": {
+    "status": "success",
+    "pdf": "8.7.3_troubleshooting_pdfguide",
+    "page": 1,
+    "path": "/Users/johnkuo/.ibm_flashsystem_kb/extracted_images/8.7.3_troubleshooting_pdfguide/page_1_img_1.jpg",
+    "summary_len": 1001,
+    "engine": "Ollama (llava)"
   }
 }

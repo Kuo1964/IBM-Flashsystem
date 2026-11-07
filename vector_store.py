@@ -1,6 +1,7 @@
 import chromadb
 import config
 import json
+import re
 from typing import List, Dict, Any, Optional
 import httpx
 import uuid
@@ -504,76 +505,8 @@ def query_kb(query_text: str, top_k: int = 60, min_similarity: float = 0.0, expa
         except Exception as e:
             print(f"[警告] 功能生命週期檢索異常: {e}")
 
-    # 專屬通道 0.7: 官方 497 筆 CLI 手冊指令精確關聯通道 (Pre-Retrieval Official CLI Index Linking)
-    cli_whitelist_file = config.RAW_DATA_DIR / "manual_docs" / "official_cli_commands_whitelist.json"
-    if cli_whitelist_file.exists():
-        try:
-            with open(cli_whitelist_file, "r", encoding="utf-8") as cwf:
-                cli_whitelist = json.load(cwf)
-            q_lower_all = (query_text + " " + " ".join(expanded_terms or [])).lower()
-            
-            # 定義主題與官方 CLI 指令的精確對應字典
-            THEME_COMMANDS = {
-                "data migration": ["migratevdisk", "addvdiskcopy", "rmvdiskcopy", "splitvdiskcopy", "lsmigrate", "lsvdiskcopy", "lsmdiskgrp"],
-                "migrate": ["migratevdisk", "addvdiskcopy", "rmvdiskcopy", "splitvdiskcopy", "lsmigrate", "lsvdiskcopy"],
-                "ndvm": ["migratevdisk", "addvdiskcopy", "rmvdiskcopy", "splitvdiskcopy", "lsvdisk", "lsiogrp", "chiogrp", "chvdisk"],
-                "volume mobility": ["addvdiskcopy", "migratevdisk", "lsvdisk", "mkpartnership", "lsiogrp"],
-                "moving a volume": ["chvdisk", "lsiogrp", "lsvdisk"],
-                "non-disruptive": ["migratevdisk", "addvdiskcopy", "managegrid"],
-                "storage partition": ["mkstoragepartition", "lsstoragepartition", "chstoragepartition", "rmstoragepartition"],
-                "partition migration": ["managegrid", "lsgridpartition", "lsgridmembers", "lsstoragepartition"],
-                "safeguard": ["chvolumegroup", "mksnapshotpolicy", "lsvolumegroup", "lssnapshotpolicy", "restorevolumegroup", "lssystem"],
-                "grid": ["managegrid", "mktruststore", "lsgrid", "lsgridmembers", "lsgridpartition", "lstruststore", "chsystemcertstore"],
-                "pbr": ["mkportset", "cfgportip", "mkpartnership", "mkreplicationpolicy", "chvolumegroup", "lsreplicationpolicy"],
-                "replication": ["mkportset", "cfgportip", "mkpartnership", "mkreplicationpolicy", "chvolumegroup", "lsreplicationpolicy"],
-                "hyperswap": ["chsystem", "mksite", "chnode", "mkipquorum", "lsquorum", "lsvdisk"],
-                "quorum": ["mkipquorum", "chquorum", "lsquorum", "lssystem"],
-                "draid": ["mkmdiskgrp", "mkarray", "lsarray", "lsdrive", "lsmdiskgrp"],
-                "npiv": ["chiogrp", "lsportfc", "lsnode", "lsiogrp"],
-                "canister": ["satask", "lsenclosurecanister", "lsnode", "lseventlog"],
-                "portset": ["mkportset", "rmportset", "chportset", "lsportset", "cfgportip", "addfcportsetmember"],
-                "log": ["lseventlog"],
-                "error": ["lseventlog"],
-                "event": ["lseventlog"],
-                "mtu": ["chportethernet", "cfgportip", "lsportethernet", "lsportip"],
-                "jumbo frame": ["chportethernet", "lsportethernet"],
-                "ethernet port": ["chportethernet", "cfgportip", "lsportethernet", "lsportip"],
-                "time": ["showtimezone", "lstimezones", "settimezone"],
-                "ping": ["ping"]
-            }
-            
-            matched_cmds = set()
-            for theme, cmd_list in THEME_COMMANDS.items():
-                if theme in q_lower_all:
-                    for cmd in cmd_list:
-                        if cmd in cli_whitelist:
-                            matched_cmds.add(cmd)
-                            
-            if matched_cmds:
-                cmd_syntax_lines = []
-                for cmd in matched_cmds:
-                    c_info = cli_whitelist[cmd]
-                    cmd_syntax_lines.append(f"• 指令 `{c_info['command']}`: 語法: `{c_info['syntax']}` [出處: {c_info['source']}, 第 {c_info['page']} 頁]")
-                
-                cid = "official_cli_grounding_block"
-                content = (
-                    f"【IBM 官方 CLI 參考手冊指令規範 (100% Grounded CLI Whitelist - 唯一允許引用之指令)】\n"
-                    + "\n".join(cmd_syntax_lines)
-                    + "\n• 【重要規範】：日常監控與錯誤事件查詢唯一官方指令為 `lseventlog`；系統時間查詢為 `showtimezone`；網路測試為 `ping`。嚴禁使用任何未記載之指令！"
-                )
-                chunk_map[cid] = {
-                    "id": cid,
-                    "content": content,
-                    "metadata": {
-                        "source": "IBM Storage Virtualize Command-Line Interface User's Guide (9.1.0)",
-                        "page": 1,
-                        "type": "official_cli_reference"
-                    },
-                    "similarity_score": 1.0
-                }
-                rrf_scores[cid] = 190.0 # 極高優先級
-        except Exception as e:
-            print(f"[警告] 官方 CLI 白名單前置檢索異常: {e}")
+    # 專屬通道 0.7: 停用硬編碼指令注入，完全交由 ChromaDB 自然語意與 BM25 檢索原廠 PDF/Web 切片
+
 
     # 專屬通道 0.8: NDVM & Volume Mobility 跨系統/跨 I/O Group 無中斷遷移原廠真理直通軌 (SG248542 p.620 + 9.1.0 Web)
     q_lower_check = (query_text + " " + " ".join(expanded_terms or [])).lower()
@@ -711,11 +644,14 @@ def query_kb(query_text: str, top_k: int = 60, min_similarity: float = 0.0, expa
         rrf_scores[cid] = rrf_scores.get(cid, 0.0) + rrf_score
         chunk_map[cid] = item
 
-    # 軌道 2: 向量密集語意檢索軌 (Dense Vector Search - 專注自然語言長句語意，內建異常安全熔斷)
+    # 軌道 2: 向量密集語意檢索軌 (Dense Vector Search - 專注自然語言核心語意，內建安全長度清洗與異常熔斷)
     try:
-        # 向量檢索專注於自然語言主問題的語意相似度
+        # 清理並限制向量密集檢索字數在 120 字內，徹底規避 ChromaDB 1.5.x Rust 底層在超長文本時的 HNSW 邊界記憶體崩潰
+        dense_q = re.sub(r'[\r\n\t]+', ' ', query_text).strip()
+        if len(dense_q) > 120:
+            dense_q = dense_q[:120].rsplit(' ', 1)[0] if ' ' in dense_q[:120] else dense_q[:120]
         v_res = collection.query(
-            query_texts=[query_text],
+            query_texts=[dense_q],
             n_results=min(top_k, 15)
         )
     except Exception as ve:

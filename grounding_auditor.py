@@ -35,7 +35,8 @@ class GroundingAuditor:
             "movevolume", "cfgportip", "mkportset", "chportset", "rmportset", "lsportset",
             "addfcportsetmember", "mkreplicationpolicy", "lsreplicationpolicy", "chvolumegroup",
             "lsiogrp", "chiogrp", "lsquorum", "chquorum", "mkipquorum", "mksite", "lsmdiskgrp",
-            "lsmdisk", "lsarray", "lsdrive", "lsnode", "lsenclosurecanister", "lsportip", "lsportethernet", "chportethernet"
+            "lsmdisk", "lsarray", "lsdrive", "lsnode", "lsenclosurecanister", "lsportip", "lsportethernet", "chportethernet",
+            "chmigratestatus", "lsmigrate", "migrateexts"
         }
 
         # 2. 核心已知非官方幻想指令 ➔ 官方真理指令精確對照映射表
@@ -150,22 +151,31 @@ class GroundingAuditor:
                 line = line.strip()
                 if not line or line.startswith('#') or line.startswith('*') or line.startswith('//'):
                     continue
+                # 排除 Shell 關鍵字與變數賦值 (如 VAR=123, export, if, for, while, done, fi, echo, sleep, do)
+                if '=' in line.split()[0] or line.startswith(('$', 'echo', 'sleep', 'while', 'for', 'if', 'then', 'else', 'fi', 'done', 'do', 'export', 'read', 'cat', 'grep')):
+                    continue
                 tokens = line.split()
                 if tokens:
-                    first = tokens[0].lower()
+                    raw_first = tokens[0].strip("`'\"()[],:;")
+                    first = raw_first.lower()
+                    if '=' in first or not re.match(r'^[a-zA-Z][a-zA-Z0-9_\-]*$', first):
+                        continue
                     if first in ["satask", "sainfo"] and len(tokens) > 1:
-                        commands.add(f"{first} {tokens[1].lower()}")
+                        commands.add(f"{first} {tokens[1].lower().strip('`\'\"')}")
                     elif first.startswith(valid_cmd_prefixes) or first in self.known_hallucination_map or first in self.cli_whitelist:
                         # 排除非命令欄位 (如 status, type 等)
-                        if first not in ["status", "name", "type", "mode", "state", "size"]:
+                        if first not in ["status", "name", "type", "mode", "state", "size", "start", "stop"]:
                             commands.add(first)
 
         # 2. 提取行內 backtick 中的潛在指令
         inline_codes = re.findall(r'`([a-zA-Z][a-zA-Z0-9_\-]+(?:\s+[a-zA-Z0-9_\-]+)?)`', text)
         for code in inline_codes:
-            first = code.split()[0].lower()
+            clean_code = code.strip()
+            if '=' in clean_code:
+                continue
+            first = clean_code.split()[0].lower()
             if first.startswith(valid_cmd_prefixes) or first in self.known_hallucination_map:
-                if first not in ["status", "name", "type", "mode", "state", "size"]:
+                if first not in ["status", "name", "type", "mode", "state", "size", "start", "stop"]:
                     commands.add(first)
                     
         # 3. 全文關鍵字掃描：精確捕捉已知幻想/廢棄指令 (無論是否有代碼塊或反引號)

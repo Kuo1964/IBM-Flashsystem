@@ -1,2 +1,2 @@
-PUBLIC_URL=https://affordable-proposition-anyway-michel.trycloudflare.com
-UPDATED_AT=Thu Sep  3 10:24:33 2026
+PUBLIC_URL=https://practice-surgeons-pulse-statewide.trycloudflare.com
+UPDATED_AT=Sat Nov  7 14:52:16 2026
