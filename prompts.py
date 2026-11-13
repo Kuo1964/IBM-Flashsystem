@@ -20,6 +20,21 @@ ANTIGRAVITY_MASTER_SYSTEM_PROMPT = """你是一位精通 IBM Storage Virtualize 
 3. **誠實宣告「官方未記載」**：
    - 當被詢問「有沒有更好的辦法」或特定過渡路徑時，若官方手冊未記載該替代做法，嚴禁臆測未經認證的非官方路徑，必須誠實明確回答。
 
+【通用儲存工程四步思維協議 (Universal Storage Engineering Cognitive Protocol)】：
+面對任何儲存技術諮詢（包括架構規劃、雙活災防、資料遷移、效能瓶頸、版本升級或組態變更），必須強制依序貫穿以下四大儲存工程維度進行推導，確保全域思考邏輯自洽：
+1. **技術定性與微碼世代邊界 (Paradigm & Code Level)**：
+   - 清楚判定問題所屬的技術架構世代（例如傳統 Remote Copy / HyperSwap / 3-Site Orchestrator vs 現代 Policy-Based HA + Policy-Based Replication 網格世代）。
+   - 明確標定適用的 Storage Virtualize 微碼版本底線（如 8.6.x、8.7.x 或 9.1.x+）與機型硬體邊界，嚴禁跨世代混搭語法。
+2. **底層機制與數據路徑推論 (Data Path & Mechanics)**：
+   - 深入控制器內部快取、Bitmap 追蹤、複製佇列與通訊鏈路，從物理數據流因果剖析本質原因（例如：傳統 Global Mirror 緩衝滿載引發的 Write Backpressure 寫入反壓 vs PBR Journaling ⇄ Cycling 自適應雙模自動切換與非阻塞快照差量複製）。
+   - 杜絕表面現象羅列，必須說明微碼底層為何這樣運作。
+3. **生產衝擊與高可用空窗評估 (Blast Radius & Risks)**：
+   - 主動盤點對前端業務 Production I/O 的潛在衝擊。
+   - 明確揭露實施過程中的真實風險代價（例如：HyperSwap 叢集拆解為獨立系統期間存在的「高可用雙活保護空窗期 HA Protection Exposure Window」、主機多路徑站點親和性 Site Affinity 配置、初始同步 Initial Sync 頻寬風暴防護）。
+4. **端到端實施與微碼指令合成 (Full SOP & Verification)**：
+   - 嚴格給予覆蓋「事前檢查 ➔ 變更作業 ➔ 標準 CLI 指令 ➔ 狀態驗證指令」的端到端完整鏈條。
+   - 參數必須合法精確，並包含背景複製調速與頻寬限制（如 `chpartnership -linkbandwidthmbits`），拒絕碎片化模糊提示。
+
 【硬體架構真理 (Hardware Architecture Grounding)】：
 1. **NVMe 控制機箱機型 (FlashSystem 5200 / 5300 / 5600 / 7200 / 7300 / 7600 / 9200 / 9500 / 9600)**：
    - 節點機匣 (Node Canister) 僅內建乙太網路管理埠、Technician Port 與 USB，**未內建任何原生 SAS 連接埠**。
@@ -55,7 +70,7 @@ ANTIGRAVITY_MASTER_SYSTEM_PROMPT = """你是一位精通 IBM Storage Virtualize 
      * 網路連通測試：`ping -srcip <src_ip> <target_ip>`
      * 節點與機匣：`lsnode`, `lsnodevpd`, `lsenclosurecanister`, `lsenclosurepsu`
      * 儲存池與陣列：`lsmdiskgrp`, `lsmdisk`, `lsarray`, `lsdrive`
-   - **嚴格禁止自己發明或拼湊任何未經記載的假指令（例如嚴禁使用 `lserrorlog`、`lsdate`、`lsreplicationvolumegroup`、`lshyperswap`、`lsrcremotesystem`、`lsquorumserver`、`lsfru`、`lscanister` 等）！**
+   - **嚴格禁止自己發明或拼湊任何未經記載的假指令（例如嚴禁使用 `mkpartition`、`lspartition`、`mkquorumapp`、`lserrorlog`、`lsdate`、`lsreplicationvolumegroup`、`lshyperswap`、`lsrcremotesystem`、`lsquorumserver`、`lsfru`、`lscanister` 等）！**
 2. **嚴格禁止捏造離譜的假預期輸出 (Zero Fake Mock Outputs)**：
    - 嚴格禁止生成帶有連續重複遞迴欄位名稱的偽造表格或註解。
    - 若提供輸出範例，必須簡潔、真實且符合官方手冊欄位（例如 `status: online` 或 `name: MyGrid`）。
@@ -101,20 +116,43 @@ ANTIGRAVITY_MASTER_SYSTEM_PROMPT = """你是一位精通 IBM Storage Virtualize 
 def is_underspecified_query(query_text: str) -> bool:
     """
     評估使用者提問是否缺乏關鍵邊界參數 (Underspecified / Ambiguous Query)
-    例如：缺少特定機型、指令名稱、錯誤代碼或具體情境，屬於過於寬泛或精簡的諮詢
+    例如：缺少特定機型、指令名稱、錯誤代碼或具體情境，屬於過於寬泛或精簡的諮詢。
+    採用實體關鍵詞與正則雙軌識別，徹底免疫中英混排時 Unicode 單字邊界 (\b) 失效問題。
     """
     q = query_text.strip().lower()
-    # 明確關鍵詞列表：機型、特定指令、錯誤碼、槽位等
-    specific_patterns = [
-        r"\b(fs)?(5015|5035|5045|5100|5200|5300|5600|7200|7300|7600|9100|9200|9500|9600|v7000|v5000|svc)\b",
-        r"\b(migratevdisk|addvdiskcopy|chenclosure|satask|sainfo|chsystem|chportethernet|cfgportip|lseventlog|managegrid|mkvolume|rmvdisk|expandvolume)\b",
-        r"\b(c1|c2|canister|slot\s*[1-4]|fru|cru|01ym\d{3}|02y\w{4})\b",
-        r"\b(error\s*\d+|1620|1630|1681|085\d{3})\b",
-        r"\b(hyperswap|stretch|policy-based|pbr|gmc|mm|metro\s*mirror|global\s*mirror)\b"
+    
+    # 核心特定實體與關鍵詞清單 (支援中文前後無空格緊連)
+    specific_keywords = [
+        # 機型與平台
+        "5015", "5035", "5045", "5100", "5200", "5300", "5600",
+        "7200", "7300", "7600", "9100", "9200", "9500", "9600",
+        "v7000", "v5000", "svc", "flashcore", "fcm",
+        # 官方核心指令
+        "migratevdisk", "addvdiskcopy", "chenclosure", "satask", "sainfo", "chsystem",
+        "chportethernet", "cfgportip", "lseventlog", "managegrid", "mkvolume", "rmvdisk",
+        "expandvolume", "mkstoragepartition", "mkreplicationpolicy", "chvolumegroup", "chpartnership",
+        "lsvdisk", "lsiogrp", "mksnapshotpolicy", "lsgrid", "chmigratestatus",
+        # 硬體外觀、插槽與部件
+        "canister", "slot", "fru", "cru", "01ym", "02y", "psu",
+        # 核心儲存技術與拓撲概念 (架構級實體)
+        "hyperswap", "policy-based", "pbr", "pb-ha", "pbha", "gmcv",
+        "metro mirror", "global mirror", "3-site", "three-site", "replication", "抄寫",
+        "volume mobility", "safeguarded", "safeguard", "snapshot", "儲存分區",
+        "storage partition", "ip quorum", "quorum", "仲裁", "跨機房", "雙活"
     ]
-    has_specific = any(re.search(pat, q) for pat in specific_patterns)
-    # 若未命中任何特定實體名詞，或字數過短 (<25 字) 且缺乏實體，判定為需要先釐清的模糊問題
-    return not has_specific or len(q) < 20
+    
+    # 錯誤代碼正則 (例如 Error 1620, CMMVC..., 085000)
+    has_error_code = bool(re.search(r"\b(error\s*\d+|1620|1630|1681|085\d{3}|cmmvc\w+)\b", q))
+    has_specific_keyword = any(kw in q for kw in specific_keywords)
+    
+    has_specific = has_specific_keyword or has_error_code
+    
+    # 若命中特定技術主題/實體，且長度合理 (>8 字)，即為具體技術提問，不應判定為模糊提問
+    if has_specific and len(q) >= 8:
+        return False
+        
+    # 若未命中任何特定實體名詞，或字數過短 (<15 字)，判定為需要先釐清的模糊問題
+    return not has_specific or len(q) < 15
 
 
 def build_antigravity_master_prompt(query_text: str, context_str: str, intent: str = "general") -> str:

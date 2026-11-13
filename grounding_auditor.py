@@ -67,6 +67,21 @@ class GroundingAuditor:
                 "reason": "manageflashgrid 為 8.7.3 早期前綴，9.1.0 已全面標準化為 managegrid",
                 "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 431 頁"
             },
+            "mkpartition": {
+                "real_command": "mkstoragepartition",
+                "reason": "IBM Storage Virtualize 官方建立儲存分區唯一合法指令為 mkstoragepartition，嚴禁使用自創之 mkpartition",
+                "pdf_ref": "SG24-8569 第 115 頁 / 9.1.0_svc_bkmap_cliguidebk.pdf"
+            },
+            "lspartition": {
+                "real_command": "lsstoragepartition / lsgridpartition",
+                "reason": "IBM Storage Virtualize 官方查詢儲存分區合法指令為 lsstoragepartition 或 lsgridpartition，無 lspartition 指令",
+                "pdf_ref": "SG24-8569 第 115 頁 / 9.1.0_svc_bkmap_cliguidebk.pdf"
+            },
+            "mkquorumapp": {
+                "real_command": "下載並部署 IP Quorum Java 應用程式套件 (Management GUI / REST API)",
+                "reason": "IBM Storage Virtualize 仲裁應用無 mkquorumapp CLI 指令，應由 GUI 下載 IP Quorum Java 應用程式部署包或透過 mkipquorum / lsquorum 配置仲裁",
+                "pdf_ref": "SG24-8569 第 113 頁"
+            },
             "lserrorlog": {
                 "real_command": "lseventlog",
                 "reason": "IBM Storage Virtualize 官方唯一錯誤與事件查詢指令為 lseventlog",
@@ -190,6 +205,30 @@ class GroundingAuditor:
         cmmvc_codes = re.findall(r'(CMMVC\d{4,5}[E|W|I])', text, re.IGNORECASE)
         num_codes = re.findall(r'(?:錯誤碼|error code|event code)\s*[:：]?\s*(\d{4})', text, re.IGNORECASE)
         return list(set([c.upper() for c in cmmvc_codes] + num_codes))
+
+    def sanitize_and_correct_commands(self, text: str) -> str:
+        """
+        全自動語法清洗與偽指令矯正閘門：
+        依據已知幻想指令字典，將輸出文本中的偽指令安全替換為官方標準合法指令。
+        """
+        if not text:
+            return ""
+        
+        corrected = text
+        direct_replacements = {
+            r"\bmkpartition\b": "mkstoragepartition",
+            r"\blspartition\b": "lsstoragepartition",
+            r"\bchpartition\b": "chstoragepartition",
+            r"\blserrorlog\b": "lseventlog",
+            r"\blserrorevent\b": "lseventlog",
+            r"\blsdate\b": "showtimezone",
+            r"\bgetdate\b": "showtimezone",
+            r"\bchnodeip\b": "chportethernet"
+        }
+        for pattern, replacement in direct_replacements.items():
+            corrected = re.sub(pattern, replacement, corrected)
+            
+        return corrected
 
     def audit_response(self, query: str, draft_answer: str) -> Dict[str, Any]:
         """

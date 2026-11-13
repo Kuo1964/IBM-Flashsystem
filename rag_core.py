@@ -728,6 +728,14 @@ class RAGEngine:
         answer_text = re.sub(r'^(?:您好[，,！!\s]*)?(?:身為\s*IBM\s*Storage\s*Virtualize[^\n]*\n*)+', '', answer_text, flags=re.IGNORECASE).strip()
         answer_text = re.sub(r'^(?:您好[，,！!\s]*)?(?:我是\s*IBM\s*Storage\s*Virtualize[^\n]*\n*)+', '', answer_text, flags=re.IGNORECASE).strip()
 
+        # 8. 🛡️ 微碼語法與引述審查閘門 (Grounding Syntax & Fake Command Auto-Correction)
+        try:
+            import grounding_auditor
+            auditor = grounding_auditor.GroundingAuditor()
+            answer_text = auditor.sanitize_and_correct_commands(answer_text)
+        except Exception as e:
+            print(f"[語法閘門提示] 語法清洗略過: {e}")
+
         duration = round(time.time() - start_time, 2)
 
 
