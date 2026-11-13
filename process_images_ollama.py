@@ -73,7 +73,8 @@ def extract_quality_images_from_pdf(pdf_path: Path, max_per_pdf: int = 6) -> Lis
                                     "page": actual_page,
                                     "idx": img_idx,
                                     "bytes": img_bytes,
-                                    "pil": pil_img,
+                                    "w": w,
+                                    "h": h,
                                     "size_score": w * h * len(img_bytes)
                                 })
                     except Exception:
@@ -91,10 +92,11 @@ def extract_quality_images_from_pdf(pdf_path: Path, max_per_pdf: int = 6) -> Lis
         img_filename = f"page_{actual_page}_img_{img_idx}.jpg"
         save_path = target_dir / img_filename
         if not save_path.exists():
-            rgb_img = item["pil"].convert("RGB")
-            rgb_img.save(save_path, "JPEG", quality=92)
+            with Image.open(io.BytesIO(item["bytes"])) as img:
+                rgb_img = img.convert("RGB")
+                rgb_img.save(save_path, "JPEG", quality=92)
 
-        w, h = item["pil"].size
+        w, h = item["w"], item["h"]
         extracted.append({
             "image_id": f"{pdf_name}_p{actual_page}_img{img_idx}",
             "image_path": str(save_path),

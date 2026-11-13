@@ -25,10 +25,18 @@ class GroundingAuditor:
             with open(self.whitelist_file, "r", encoding="utf-8") as f:
                 self.cli_whitelist = json.load(f)
                 
-        # 官方特許常用標準工具
+        # 官方特許常用標準工具與複製/遷移指令白名單
         self.builtin_utils = {
             "ping", "showtimezone", "lstimezones", "applysoftware", "svcupgradepack",
-            "satask", "sainfo"
+            "satask", "sainfo", "mkpartnership", "chpartnership", "rmpartnership", "lspartnership",
+            "mkrcrelationship", "chrcrelationship", "rmrcrelationship", "lsrcrelationship",
+            "startrcrelationship", "stoprcrelationship", "mkvdisk", "chvdisk", "rmvdisk", "lsvdisk",
+            "addvolumecopy", "rmvolumecopy", "migratevdisk", "lsvdiskmigrate", "lsvdiskcopy",
+            "movevolume", "cfgportip", "mkportset", "chportset", "rmportset", "lsportset",
+            "addfcportsetmember", "mkreplicationpolicy", "lsreplicationpolicy", "chvolumegroup",
+            "lsiogrp", "chiogrp", "lsquorum", "chquorum", "mkipquorum", "mksite", "lsmdiskgrp",
+            "lsmdisk", "lsarray", "lsdrive", "lsnode", "lsenclosurecanister", "lsportip", "lsportethernet", "chportethernet",
+            "chmigratestatus", "lsmigrate", "migrateexts"
         }
 
         # 2. 核心已知非官方幻想指令 ➔ 官方真理指令精確對照映射表
@@ -59,7 +67,27 @@ class GroundingAuditor:
                 "reason": "manageflashgrid 為 8.7.3 早期前綴，9.1.0 已全面標準化為 managegrid",
                 "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 431 頁"
             },
+            "mkpartition": {
+                "real_command": "mkstoragepartition",
+                "reason": "IBM Storage Virtualize 官方建立儲存分區唯一合法指令為 mkstoragepartition，嚴禁使用自創之 mkpartition",
+                "pdf_ref": "SG24-8569 第 115 頁 / 9.1.0_svc_bkmap_cliguidebk.pdf"
+            },
+            "lspartition": {
+                "real_command": "lsstoragepartition / lsgridpartition",
+                "reason": "IBM Storage Virtualize 官方查詢儲存分區合法指令為 lsstoragepartition 或 lsgridpartition，無 lspartition 指令",
+                "pdf_ref": "SG24-8569 第 115 頁 / 9.1.0_svc_bkmap_cliguidebk.pdf"
+            },
+            "mkquorumapp": {
+                "real_command": "下載並部署 IP Quorum Java 應用程式套件 (Management GUI / REST API)",
+                "reason": "IBM Storage Virtualize 仲裁應用無 mkquorumapp CLI 指令，應由 GUI 下載 IP Quorum Java 應用程式部署包或透過 mkipquorum / lsquorum 配置仲裁",
+                "pdf_ref": "SG24-8569 第 113 頁"
+            },
             "lserrorlog": {
+                "real_command": "lseventlog",
+                "reason": "IBM Storage Virtualize 官方唯一錯誤與事件查詢指令為 lseventlog",
+                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 269 頁"
+            },
+            "lserrorevent": {
                 "real_command": "lseventlog",
                 "reason": "IBM Storage Virtualize 官方唯一錯誤與事件查詢指令為 lseventlog",
                 "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 269 頁"
@@ -78,6 +106,51 @@ class GroundingAuditor:
                 "real_command": "lsreplicationpolicy / lsvolumegroup",
                 "reason": "複製原則與磁區群組查詢指令為 lsreplicationpolicy 與 lsvolumegroup",
                 "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 386, 786 頁"
+            },
+            "chnodeip": {
+                "real_command": "chportethernet -mtu <1500|9000> <port_id>",
+                "reason": "chnodeip 為早期版本已廢棄 (Deprecated) 指令，IBM Storage Virtualize 9.1.0 官方修改乙太網路埠 MTU 與屬性之唯一標準指令為 chportethernet，IP 配置為 cfgportip",
+                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 543 頁"
+            },
+            "lsrcremotesystem": {
+                "real_command": "lspartnership",
+                "reason": "遠端夥伴系統查詢唯一官方指令為 lspartnership",
+                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 344 頁"
+            },
+            "lsquorumserver": {
+                "real_command": "lsquorum",
+                "reason": "Quorum 與仲裁狀態查詢唯一官方指令為 lsquorum",
+                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 762 頁"
+            },
+            "lsfru": {
+                "real_command": "lsenclosurecanister / lsdrive / lsnode",
+                "reason": "機箱、機匣與硬碟零件狀態查詢官方標準指令為 lsenclosurecanister, lsdrive, lsnode",
+                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 221 頁"
+            },
+            "lscanister": {
+                "real_command": "lsenclosurecanister",
+                "reason": "機匣狀態查詢標準指令為 lsenclosurecanister",
+                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 221 頁"
+            },
+            "chnodesshkey": {
+                "real_command": "chauthservice / chsystemcertstore",
+                "reason": "SSH 金鑰與互信機制統一納入系統認證服務與 Truststore 管理",
+                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 523 頁"
+            },
+            "svcupgradepack": {
+                "real_command": "applysoftware",
+                "reason": "系統韌體與軟體升級統一由 applysoftware 執行",
+                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 189 頁"
+            },
+            "lscluster": {
+                "real_command": "lssystem",
+                "reason": "叢集總體屬性與名稱查詢唯一標準指令為 lssystem",
+                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 398 頁"
+            },
+            "chsystemip": {
+                "real_command": "cfgportip / satask chserviceip",
+                "reason": "系統管理 IP 與服務 IP 分別由 cfgportip 與 satask chserviceip 管理",
+                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 512 頁"
             }
         }
 
@@ -93,23 +166,37 @@ class GroundingAuditor:
                 line = line.strip()
                 if not line or line.startswith('#') or line.startswith('*') or line.startswith('//'):
                     continue
+                # 排除 Shell 關鍵字與變數賦值 (如 VAR=123, export, if, for, while, done, fi, echo, sleep, do)
+                if '=' in line.split()[0] or line.startswith(('$', 'echo', 'sleep', 'while', 'for', 'if', 'then', 'else', 'fi', 'done', 'do', 'export', 'read', 'cat', 'grep')):
+                    continue
                 tokens = line.split()
                 if tokens:
-                    first = tokens[0].lower()
+                    raw_first = tokens[0].strip("`'\"()[],:;")
+                    first = raw_first.lower()
+                    if '=' in first or not re.match(r'^[a-zA-Z][a-zA-Z0-9_\-]*$', first):
+                        continue
                     if first in ["satask", "sainfo"] and len(tokens) > 1:
-                        commands.add(f"{first} {tokens[1].lower()}")
+                        commands.add(f"{first} {tokens[1].lower().strip('`\'\"')}")
                     elif first.startswith(valid_cmd_prefixes) or first in self.known_hallucination_map or first in self.cli_whitelist:
                         # 排除非命令欄位 (如 status, type 等)
-                        if first not in ["status", "name", "type", "mode", "state", "size"]:
+                        if first not in ["status", "name", "type", "mode", "state", "size", "start", "stop"]:
                             commands.add(first)
 
         # 2. 提取行內 backtick 中的潛在指令
         inline_codes = re.findall(r'`([a-zA-Z][a-zA-Z0-9_\-]+(?:\s+[a-zA-Z0-9_\-]+)?)`', text)
         for code in inline_codes:
-            first = code.split()[0].lower()
+            clean_code = code.strip()
+            if '=' in clean_code:
+                continue
+            first = clean_code.split()[0].lower()
             if first.startswith(valid_cmd_prefixes) or first in self.known_hallucination_map:
-                if first not in ["status", "name", "type", "mode", "state", "size"]:
+                if first not in ["status", "name", "type", "mode", "state", "size", "start", "stop"]:
                     commands.add(first)
+                    
+        # 3. 全文關鍵字掃描：精確捕捉已知幻想/廢棄指令 (無論是否有代碼塊或反引號)
+        for bad_cmd in self.known_hallucination_map.keys():
+            if re.search(rf'\b{re.escape(bad_cmd)}\b', text, re.IGNORECASE):
+                commands.add(bad_cmd.lower())
                 
         return sorted(list(commands))
 
@@ -118,6 +205,30 @@ class GroundingAuditor:
         cmmvc_codes = re.findall(r'(CMMVC\d{4,5}[E|W|I])', text, re.IGNORECASE)
         num_codes = re.findall(r'(?:錯誤碼|error code|event code)\s*[:：]?\s*(\d{4})', text, re.IGNORECASE)
         return list(set([c.upper() for c in cmmvc_codes] + num_codes))
+
+    def sanitize_and_correct_commands(self, text: str) -> str:
+        """
+        全自動語法清洗與偽指令矯正閘門：
+        依據已知幻想指令字典，將輸出文本中的偽指令安全替換為官方標準合法指令。
+        """
+        if not text:
+            return ""
+        
+        corrected = text
+        direct_replacements = {
+            r"\bmkpartition\b": "mkstoragepartition",
+            r"\blspartition\b": "lsstoragepartition",
+            r"\bchpartition\b": "chstoragepartition",
+            r"\blserrorlog\b": "lseventlog",
+            r"\blserrorevent\b": "lseventlog",
+            r"\blsdate\b": "showtimezone",
+            r"\bgetdate\b": "showtimezone",
+            r"\bchnodeip\b": "chportethernet"
+        }
+        for pattern, replacement in direct_replacements.items():
+            corrected = re.sub(pattern, replacement, corrected)
+            
+        return corrected
 
     def audit_response(self, query: str, draft_answer: str) -> Dict[str, Any]:
         """

@@ -44,13 +44,18 @@ def main():
     fd_web = os.open("/tmp/web_app_daemon.log", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
     fd_cf = os.open(log_cf_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
 
-    # 3. 啟動 web_app.py 守護進程 (OS Session Leader)
+    # 3. 啟動 web_app.py 守護進程 (OS Session Leader，強制使用家目錄原本的生產向量庫)
     venv_python = BASE_DIR / ".venv" / "bin" / "python"
     python_bin = str(venv_python) if venv_python.exists() else sys.executable
+    
+    web_env = os.environ.copy()
+    web_env["VECTOR_DB_PATH"] = str(Path.home() / ".ibm_flashsystem_kb" / "vector_db")
+    web_env["USE_PRODUCTION_VECTOR_DB"] = "true"
     
     web_proc = subprocess.Popen(
         [python_bin, "web_app.py"],
         cwd=str(BASE_DIR),
+        env=web_env,
         stdout=fd_web,
         stderr=subprocess.STDOUT,
         close_fds=False,

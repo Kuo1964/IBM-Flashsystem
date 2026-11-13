@@ -1,2 +1,2 @@
-PUBLIC_URL=https://offerings-comics-newport-lines.trycloudflare.com
-UPDATED_AT=Sun Aug 30 12:42:58 2026
+PUBLIC_URL=https://erik-concluded-acids-marie.trycloudflare.com
+UPDATED_AT=Fri Nov 13 15:38:42 2026

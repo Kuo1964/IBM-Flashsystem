@@ -406,6 +406,53 @@
             box-shadow: 0 4px 20px rgba(0, 242, 254, 0.25);
         }
 
+        /* 漸進式章節生成容器與按鈕樣式 */
+        .next-section-container {
+            margin-top: 1.25rem;
+            margin-bottom: 0.75rem;
+            padding: 12px 16px;
+            background: rgba(15, 98, 254, 0.08);
+            border: 1px dashed rgba(15, 98, 254, 0.4);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            backdrop-filter: blur(8px);
+        }
+
+        .btn-next-section {
+            background: linear-gradient(135deg, #0f62fe 0%, #0043ce 100%);
+            color: #ffffff !important;
+            border: none;
+            border-radius: 8px;
+            padding: 9px 18px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 4px 14px rgba(15, 98, 254, 0.3);
+            transition: all 0.25s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-next-section:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 18px rgba(15, 98, 254, 0.45);
+            background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+        }
+
+        .btn-next-section:disabled {
+            opacity: 0.65;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
         @media print {
             body {
                 background: #ffffff !important;
@@ -576,7 +623,7 @@
             40% { opacity: 1; transform: scale(1.1); }
         }
 
-        /* Image Modal */
+        /* Image & Settings Modal */
         .modal {
             display: none;
             position: fixed;
@@ -588,6 +635,32 @@
         .modal-content {
             max-width: 90%; max-height: 90%;
             border-radius: 8px; border: 1px solid var(--card-border);
+        }
+        .key-modal-box {
+            background: #0d1322;
+            border: 1px solid var(--card-border-glow);
+            border-radius: 12px;
+            padding: 1.5rem;
+            width: 90%;
+            max-width: 480px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        .key-input {
+            width: 100%;
+            padding: 0.6rem 0.8rem;
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            color: #fff;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+        }
+        .key-input:focus {
+            outline: none;
+            border-color: var(--primary-accent);
         }
 
         @media (max-width: 768px) {
@@ -615,6 +688,7 @@
 
         <div class="sidebar-footer">
             <div id="statsSummary">📚 72 本手冊 · 739.5k 筆切片</div>
+            <button class="btn-export" onclick="openKeyModal()" style="background: rgba(255,255,255,0.08); border: 1px solid var(--card-border-glow); margin-bottom: 6px;">⚙️ 設定 API Key (BYOK)</button>
             <button class="btn-export" onclick="exportToPdf()" style="background: linear-gradient(135deg, #0ea5e9, #0284c7); margin-bottom: 6px;">📥 匯出 PDF 報告</button>
             <button class="btn-export" onclick="exportCurrentSession()">📋 匯出 Markdown</button>
         </div>
@@ -684,16 +758,141 @@
         <img class="modal-content" id="modalImg">
     </div>
 
+    <!-- API Key Settings Modal -->
+    <div id="keyModal" class="modal" style="display: none;">
+        <div class="key-modal-box" onclick="event.stopPropagation()">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h3 style="font-family: 'Outfit', sans-serif; font-size: 1.1rem; color: var(--primary-accent);">⚙️ 自備大語言模型 API Key (BYOK)</h3>
+                <span style="cursor: pointer; font-size: 1.2rem; color: var(--text-muted);" onclick="closeKeyModal()">✕</span>
+            </div>
+            <p style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.4;">
+                請選擇您偏好使用的大語言模型，並輸入您專屬的 API Key。金鑰將安全持久化儲存於您本機設備。
+            </p>
+            <div>
+                <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 0.4rem;">當前主力模型 (Provider)：</label>
+                <select id="keyProviderSelect" class="key-input" style="cursor: pointer;" onchange="handleProviderChange()">
+                    <option value="gemini">Google Gemini (推薦：支援超大 Context Window)</option>
+                    <option value="openai">OpenAI (GPT-4o / GPT-4o-mini)</option>
+                </select>
+            </div>
+            <div>
+                <label id="keyInputLabel" style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 0.4rem;">Google Gemini API Key：</label>
+                <input type="password" id="keyInputValue" class="key-input" placeholder="請在此貼上您的 API Key (如 AIzaSy...)" />
+                <div id="currentMaskedTip" style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.3rem;"></div>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 0.5rem;">
+                <button onclick="closeKeyModal()" style="padding: 0.5rem 1rem; border-radius: 6px; background: rgba(255,255,255,0.08); border: 1px solid var(--card-border); color: #fff; cursor: pointer;">取消</button>
+                <button onclick="saveKeySettings()" style="padding: 0.5rem 1.2rem; border-radius: 6px; background: linear-gradient(135deg, var(--secondary-accent), var(--primary-accent)); border: none; color: #000; font-weight: 700; cursor: pointer;">儲存並套用</button>
+            </div>
+            <div id="keySaveResult" style="font-size: 0.8rem; text-align: center; display: none;"></div>
+        </div>
+    </div>
+
     <script>
         let currentSessionId = 'sess_' + Date.now();
         let messageHistory = [];
         let isGenerating = false;
+        let cachedKeyStatus = {};
 
         // 初始化
         window.addEventListener('DOMContentLoaded', () => {
             fetchStats();
+            loadKeySettings(false);
             marked.setOptions({ gfm: true, breaks: true });
         });
+
+        async function loadKeySettings(shouldOpenIfEmpty = false) {
+            try {
+                const res = await fetch('/api/settings/keys');
+                if (res.ok) {
+                    cachedKeyStatus = await res.json();
+                    const provider = cachedKeyStatus.active_provider || 'gemini';
+                    const select = document.getElementById('keyProviderSelect');
+                    if (select) select.value = provider;
+                    updateKeyModalDisplay();
+
+                    // 若兩個金鑰皆空，主動彈出設定提示
+                    if (shouldOpenIfEmpty && !cachedKeyStatus.gemini_masked && !cachedKeyStatus.openai_masked) {
+                        openKeyModal();
+                    }
+                }
+            } catch (err) {
+                console.warn('載入金鑰狀態失敗:', err);
+            }
+        }
+
+        function openKeyModal() {
+            loadKeySettings(false);
+            document.getElementById('keyModal').style.display = 'flex';
+        }
+
+        function closeKeyModal() {
+            document.getElementById('keyModal').style.display = 'none';
+            document.getElementById('keySaveResult').style.display = 'none';
+        }
+
+        function handleProviderChange() {
+            updateKeyModalDisplay();
+        }
+
+        function updateKeyModalDisplay() {
+            const provider = document.getElementById('keyProviderSelect').value;
+            const label = document.getElementById('keyInputLabel');
+            const tip = document.getElementById('currentMaskedTip');
+            const input = document.getElementById('keyInputValue');
+            input.value = '';
+
+            if (provider === 'gemini') {
+                label.innerText = 'Google Gemini API Key：';
+                input.placeholder = '請貼上 Gemini API Key (如 AIzaSy...)';
+                const masked = cachedKeyStatus.gemini_masked;
+                tip.innerText = masked ? `目前已配置金鑰：${masked}` : '尚未配置 Gemini API Key';
+                tip.style.color = masked ? 'var(--success-color)' : 'var(--warning-color)';
+            } else {
+                label.innerText = 'OpenAI API Key：';
+                input.placeholder = '請貼上 OpenAI API Key (如 sk-proj-...)';
+                const masked = cachedKeyStatus.openai_masked;
+                tip.innerText = masked ? `目前已配置金鑰：${masked}` : '尚未配置 OpenAI API Key';
+                tip.style.color = masked ? 'var(--success-color)' : 'var(--warning-color)';
+            }
+        }
+
+        async function saveKeySettings() {
+            const provider = document.getElementById('keyProviderSelect').value;
+            const apiKey = document.getElementById('keyInputValue').value.trim();
+            const resultDiv = document.getElementById('keySaveResult');
+            resultDiv.style.display = 'block';
+            resultDiv.style.color = 'var(--text-muted)';
+            resultDiv.innerText = '儲存中...';
+
+            try {
+                const res = await fetch('/api/settings/keys', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        provider: provider,
+                        api_key: apiKey,
+                        set_active: true
+                    })
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    cachedKeyStatus = data.status;
+                    resultDiv.style.color = 'var(--success-color)';
+                    resultDiv.innerText = '✅ ' + data.message;
+                    updateKeyModalDisplay();
+                    setTimeout(() => {
+                        closeKeyModal();
+                    }, 1200);
+                } else {
+                    resultDiv.style.color = 'var(--danger-color)';
+                    resultDiv.innerText = '❌ ' + (data.detail || '儲存失敗');
+                }
+            } catch (err) {
+                resultDiv.style.color = 'var(--danger-color)';
+                resultDiv.innerText = '❌ 網路錯誤：' + err.message;
+            }
+        }
 
         async function fetchStats() {
             try {
@@ -753,6 +952,50 @@
             }
         }
 
+        let portalPinToken = localStorage.getItem('fs_portal_pin_token') || '';
+
+        // 頁面初始化檢查 PIN Token
+        window.addEventListener('DOMContentLoaded', () => {
+            fetchStats();
+            if (!portalPinToken) {
+                document.getElementById('portalPinModal').style.display = 'flex';
+            }
+        });
+
+        async function submitPinAuth(e) {
+            if (e) e.preventDefault();
+            const pinInput = document.getElementById('pinCodeInput');
+            const pinVal = pinInput.value.trim();
+            const errDiv = document.getElementById('pinAuthError');
+            errDiv.style.display = 'none';
+
+            try {
+                const res = await fetch('/api/auth/verify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ pin: pinVal })
+                });
+                const data = await res.json();
+                if (res.ok && data.token) {
+                    portalPinToken = data.token;
+                    localStorage.setItem('fs_portal_pin_token', portalPinToken);
+                    document.getElementById('portalPinModal').style.display = 'none';
+                } else {
+                    errDiv.innerText = data.detail || 'PIN 碼錯誤，請重新輸入';
+                    errDiv.style.display = 'block';
+                }
+            } catch (err) {
+                errDiv.innerText = '無法連線至後端驗證服務';
+                errDiv.style.display = 'block';
+            }
+        }
+
+        function resetPinAuth() {
+            localStorage.removeItem('fs_portal_pin_token');
+            portalPinToken = '';
+            document.getElementById('portalPinModal').style.display = 'flex';
+        }
+
         async function handleSendMessage() {
             if (isGenerating) return;
             const inputElem = document.getElementById('chatInput');
@@ -768,13 +1011,38 @@
             messageHistory.push({ role: 'user', content: queryText });
             updateSessionListTitle(queryText);
 
-            // 2. 渲染 Agent 打字中氣泡
-            const loadingRow = appendLoadingAgentMessage();
+            // 2. 渲染 Agent 思考與串流打字中氣泡
+            const streamContainer = document.getElementById('chatStream');
+            const agentRow = document.createElement('div');
+            agentRow.className = 'msg-row agent';
+            agentRow.innerHTML = `
+                <div class="avatar agent">🤖</div>
+                <div class="bubble agent-bubble" style="width: 100%;">
+                    <div id="thinkingIndicator" class="meta-badge" style="display: flex; align-items: center; gap: 0.5rem; color: #38bdf8;">
+                        <span class="spinner-small"></span>
+                        <span id="thinkingStatusText">🧠 正在啟動 Agentic 思考循環...</span>
+                    </div>
+                    <div class="markdown-body agent-answer-stream" style="margin-top: 0.5rem; line-height: 1.7;"></div>
+                    <div class="citations-container" style="display: none; margin-top: 1rem; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 0.75rem;"></div>
+                </div>
+            `;
+            streamContainer.appendChild(agentRow);
+            scrollToBottom();
+
+            const answerDiv = agentRow.querySelector('.agent-answer-stream');
+            const thinkingText = agentRow.querySelector('#thinkingStatusText');
+            const thinkingBadge = agentRow.querySelector('#thinkingIndicator');
+            const citationsDiv = agentRow.querySelector('.citations-container');
+
+            let fullAnswer = '';
 
             try {
-                const res = await fetch('/api/query', {
+                const res = await fetch('/api/query/stream', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + (portalPinToken || '8888')
+                    },
                     body: JSON.stringify({
                         query: queryText,
                         top_k: 25,
@@ -783,27 +1051,94 @@
                     })
                 });
 
-                loadingRow.remove();
-
-                if (res.ok) {
-                    const data = await res.json();
-                    appendAgentResponse(data);
-                    messageHistory.push({ role: 'assistant', content: data.answer || '' });
-                } else {
-                    let errDetail = '';
-                    try {
-                        const errJson = await res.json();
-                        errDetail = errJson.detail || JSON.stringify(errJson);
-                    } catch(e) {}
-                    appendAgentErrorMessage(`❌ 伺服器回應異常 [HTTP ${res.status}] ${errDetail ? ': ' + errDetail : ''}。請確認後端服務與 Cloudflare Tunnel 正常運行。`);
+                if (res.status === 401) {
+                    resetPinAuth();
+                    throw new Error('授權憑證過期或 PIN 碼錯誤，請重新輸入 PIN 碼！');
                 }
+
+                if (!res.ok) {
+                    throw new Error(`伺服器回應異常 [HTTP ${res.status}]`);
+                }
+
+                const reader = res.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+
+                    buffer += decoder.decode(value, { stream: true });
+                    const lines = buffer.split('\n\n');
+                    buffer = lines.pop();
+
+                    for (const line of lines) {
+                        if (!line.trim()) continue;
+                        const eventMatch = line.match(/^event:\s*(\w+)/m);
+                        const dataMatch = line.match(/^data:\s*(.*)$/m);
+                        if (!eventMatch || !dataMatch) continue;
+
+                        const event = eventMatch[1];
+                        const data = JSON.parse(dataMatch[1]);
+
+                        if (event === 'thinking') {
+                            thinkingText.innerText = data.text;
+                        } else if (event === 'citations') {
+                            if (data.sources && data.sources.length > 0) {
+                                let citHtml = '<div style="font-size: 0.75rem; color: #94a3b8; font-weight: 600; margin-bottom: 0.4rem;">📚 引用權威官方來源：</div><div style="display: flex; flex-wrap: wrap; gap: 0.4rem;">';
+                                data.sources.slice(0, 5).forEach(s => {
+                                    citHtml += `<span style="background: rgba(0,242,254,0.1); border: 1px solid rgba(0,242,254,0.25); color: #00f2fe; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.7rem;">${s.source} (第 ${s.page} 頁)</span>`;
+                                });
+                                citHtml += '</div>';
+                                citationsDiv.innerHTML = citHtml;
+                                citationsDiv.style.display = 'block';
+                            }
+                        } else if (event === 'content') {
+                            fullAnswer += data.chunk;
+                            answerDiv.innerHTML = marked.parse(fullAnswer);
+                            enhanceCodeBlocks(answerDiv);
+                            scrollToBottom();
+                        } else if (event === 'done') {
+                            thinkingBadge.style.display = 'none';
+                        }
+                    }
+                }
+                messageHistory.push({ role: 'assistant', content: fullAnswer });
             } catch (err) {
-                if (loadingRow) loadingRow.remove();
-                appendAgentErrorMessage(`❌ 網路連線逾時或錯誤 (${err.message || err})，請確認 Web Portal 與 Cloudflare 服務已啟動。`);
+                if (thinkingBadge) thinkingBadge.style.display = 'none';
+                answerDiv.innerHTML += `<div style="color: #ff5252; font-size: 0.85rem; margin-top: 0.5rem;">❌ 提問處理失敗: ${err.message}</div>`;
             } finally {
                 isGenerating = false;
                 document.getElementById('sendBtn').disabled = false;
+                enhanceCodeBlocks(answerDiv);
+                scrollToBottom();
             }
+        }
+
+        function enhanceCodeBlocks(container) {
+            if (!container) return;
+            container.querySelectorAll('pre').forEach(pre => {
+                if (pre.querySelector('.copy-code-btn')) return;
+                pre.style.position = 'relative';
+                const btn = document.createElement('button');
+                btn.className = 'copy-code-btn';
+                btn.innerText = '複製指令';
+                btn.style.cssText = 'position: absolute; top: 6px; right: 6px; background: rgba(255,255,255,0.12); color: #cbd5e1; border: 1px solid rgba(255,255,255,0.2); padding: 2px 8px; border-radius: 4px; font-size: 11px; cursor: pointer; transition: all 0.2s;';
+                btn.onclick = function() {
+                    const code = pre.querySelector('code') ? pre.querySelector('code').innerText : pre.innerText;
+                    navigator.clipboard.writeText(code).then(() => {
+                        btn.innerText = '已複製！';
+                        btn.style.background = '#00e676';
+                        btn.style.color = '#000';
+                        setTimeout(() => {
+                            btn.innerText = '複製指令';
+                            btn.style.background = 'rgba(255,255,255,0.12)';
+                            btn.style.color = '#cbd5e1';
+                        }, 1500);
+                    });
+                };
+                pre.appendChild(btn);
+            });
         }
 
         function appendUserMessage(text) {
@@ -865,11 +1200,27 @@
                 `;
             }
 
+            // 漸進式章節引導按鈕 (按需生成第 2 章/第 3 章，徹底避免 Cloudflare 超時與 API 浪費)
+            let nextSectionHtml = '';
+            if (data.has_next_section && data.cache_id) {
+                nextSectionHtml = `
+                    <div class="next-section-container" id="sec-box-${data.cache_id}">
+                        <div style="font-size: 0.82rem; color: var(--text-muted); display: flex; align-items: center; gap: 6px;">
+                            <span>💡 本篇為第一章【架構拓撲與決策評估】</span>
+                        </div>
+                        <button class="btn-next-section" id="sec-btn-${data.cache_id}" onclick="loadNextSection('${data.cache_id}', ${data.next_section_index}, '${escapeHtml(data.next_section_title)}')">
+                            ⚡ 繼續生成：${escapeHtml(data.next_section_title)} ➔
+                        </button>
+                    </div>
+                `;
+            }
+
             row.innerHTML = `
                 <div class="avatar agent">🤖</div>
                 <div class="bubble">
                     <div class="meta-badge">${providerLabel}</div>
-                    ${parsedMarkdown}
+                    <div class="main-answer-content">${parsedMarkdown}</div>
+                    ${nextSectionHtml}
                     ${sourcesHtml}
                 </div>
             `;
@@ -881,6 +1232,78 @@
             });
 
             scrollToBottom();
+        }
+
+        async function loadNextSection(cacheId, sectionIdx, sectionTitle) {
+            const btn = document.getElementById(`sec-btn-${cacheId}`);
+            const container = document.getElementById(`sec-box-${cacheId}`);
+            if (!btn || !container) return;
+
+            btn.disabled = true;
+            btn.innerHTML = `<span style="display:inline-block;width:12px;height:12px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:spin 0.8s linear infinite;"></span> 正在生成 ${sectionTitle} (約 3~8 秒)...`;
+
+            try {
+                const res = await fetch('/api/query/section', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        cache_id: cacheId,
+                        section_index: sectionIdx,
+                        session_id: currentSessionId
+                    })
+                });
+
+                if (res.ok) {
+                    const data = await res.json();
+                    const bubble = container.closest('.bubble');
+
+                    // 建立新章節內容區塊
+                    const sectionDiv = document.createElement('div');
+                    sectionDiv.className = 'appended-section-block';
+                    sectionDiv.style.marginTop = '1.25rem';
+                    sectionDiv.style.borderTop = '1px solid rgba(255,255,255,0.1)';
+                    sectionDiv.style.paddingTop = '1.25rem';
+
+                    let parsed = marked.parse(data.answer || '');
+                    parsed = enhanceCodeBlocks(parsed);
+                    sectionDiv.innerHTML = parsed;
+
+                    // 插入到按鈕容器前
+                    bubble.insertBefore(sectionDiv, container);
+
+                    // 綁定新圖片的點擊預覽
+                    sectionDiv.querySelectorAll('img').forEach(img => {
+                        img.onclick = () => openImageModal(img.src);
+                    });
+
+                    // 同步存入對話歷史
+                    messageHistory.push({ role: 'assistant', content: data.answer || '' });
+
+                    // 更新或隱藏按鈕
+                    if (data.has_next_section && data.next_section_index) {
+                        btn.disabled = false;
+                        btn.innerHTML = `⚡ 繼續生成：${escapeHtml(data.next_section_title)} ➔`;
+                        btn.onclick = () => loadNextSection(cacheId, data.next_section_index, data.next_section_title);
+                        const tipElem = container.querySelector('span');
+                        if (tipElem) tipElem.innerText = '💡 第二章【實施步驟與 CLI 指令】已就緒';
+                    } else {
+                        container.style.border = '1px solid rgba(36, 161, 72, 0.4)';
+                        container.style.background = 'rgba(36, 161, 72, 0.08)';
+                        container.innerHTML = `
+                            <div style="color: #42be65; font-size: 0.85rem; font-weight: 600; display: flex; align-items: center; gap: 8px;">
+                                <span>✅ 本項架構專案之所有核心評估、CLI 配置與維運監控章節已全部生成完畢。</span>
+                            </div>
+                        `;
+                    }
+                    scrollToBottom();
+                } else {
+                    btn.disabled = false;
+                    btn.innerHTML = `⚠️ 生成逾時或失敗，點擊重試 ➔`;
+                }
+            } catch (err) {
+                btn.disabled = false;
+                btn.innerHTML = `⚠️ 網路異常，點擊重試 ➔`;
+            }
         }
 
 
@@ -1048,6 +1471,184 @@
             stream.scrollTop = stream.scrollHeight;
         }
 
+        // ==========================================
+        // 🛡️ Auto-Provisioning 使用者認證與歷史會話管理
+        // ==========================================
+        let currentUser = null;
+        let authToken = localStorage.getItem('flashsystem_auth_token');
+
+        window.addEventListener('DOMContentLoaded', () => {
+            fetchStats();
+            marked.setOptions({ gfm: true, breaks: true });
+            checkUserAuth();
+        });
+
+        async function checkUserAuth() {
+            if (!authToken) {
+                showAuthModal();
+                return;
+            }
+            try {
+                const res = await fetch('/api/auth/me', {
+                    headers: { 'Authorization': 'Bearer ' + authToken }
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    currentUser = data.user;
+                    updateUserUI();
+                    loadUserSessions();
+                } else {
+                    showAuthModal();
+                }
+            } catch (e) {
+                showAuthModal();
+            }
+        }
+
+        function showAuthModal() {
+            document.getElementById('portalPinModal').style.display = 'flex';
+        }
+
+        async function submitUserAuth(e) {
+            e.preventDefault();
+            const username = document.getElementById('usernameInput').value.trim();
+            const password = document.getElementById('passwordInput').value.trim();
+            const errorDiv = document.getElementById('pinAuthError');
+            errorDiv.style.display = 'none';
+
+            try {
+                const res = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+                const data = await res.json();
+                if (res.ok && data.token) {
+                    authToken = data.token;
+                    currentUser = data.user;
+                    localStorage.setItem('flashsystem_auth_token', authToken);
+                    document.getElementById('portalPinModal').style.display = 'none';
+                    updateUserUI();
+                    loadUserSessions();
+                } else {
+                    errorDiv.innerText = data.detail || '登入失敗，請檢查工號與密碼';
+                    errorDiv.style.display = 'block';
+                }
+            } catch (err) {
+                errorDiv.innerText = '網路連線異常，請稍後再試';
+                errorDiv.style.display = 'block';
+            }
+        }
+
+        function updateUserUI() {
+            if (!currentUser) return;
+            const userProfile = document.getElementById('userProfileCard');
+            if (userProfile) {
+                userProfile.innerHTML = `
+                    <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.6rem 0.8rem; background: rgba(0,242,254,0.06); border: 1px solid rgba(0,242,254,0.2); border-radius: 10px; margin-bottom: 0.75rem;">
+                        <div style="display: flex; align-items: center; gap: 0.5rem; overflow: hidden;">
+                            <div style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #00f2fe, #4facfe); color: #000; font-weight: bold; display: flex; align-items: center; justify-content: center; font-size: 12px;">
+                                ${currentUser.username.substring(0, 2).toUpperCase()}
+                            </div>
+                            <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                <div style="font-size: 0.8rem; font-weight: 700; color: #fff;">${escapeHtml(currentUser.username)}</div>
+                                <div style="font-size: 0.65rem; color: #00f2fe; text-transform: uppercase;">${currentUser.role}</div>
+                            </div>
+                        </div>
+                        <button onclick="logoutUser()" style="background: transparent; border: 1px solid rgba(255,255,255,0.2); color: #94a3b8; border-radius: 6px; padding: 0.2rem 0.4rem; font-size: 0.65rem; cursor: pointer;">
+                            登出
+                        </button>
+                    </div>
+                `;
+            }
+        }
+
+        function logoutUser() {
+            localStorage.removeItem('flashsystem_auth_token');
+            authToken = null;
+            currentUser = null;
+            location.reload();
+        }
+
+        async function loadUserSessions() {
+            if (!authToken) return;
+            try {
+                const res = await fetch('/api/sessions', {
+                    headers: { 'Authorization': 'Bearer ' + authToken }
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    renderSessionList(data.sessions || []);
+                }
+            } catch (e) {
+                console.warn('載入歷史會話失敗', e);
+            }
+        }
+
+        function renderSessionList(sessions) {
+            const listElem = document.getElementById('historySessionsList');
+            if (!listElem) return;
+            if (sessions.length === 0) {
+                listElem.innerHTML = '<div style="color: #64748b; font-size: 0.75rem; text-align: center; padding: 1rem 0;">暫無歷史提問紀錄</div>';
+                return;
+            }
+            listElem.innerHTML = sessions.map(s => `
+                <div class="history-item ${s.session_id === currentSessionId ? 'active' : ''}" onclick="loadSessionHistory('${s.session_id}')" style="padding: 0.6rem 0.75rem; margin-bottom: 0.4rem; border-radius: 8px; cursor: pointer; background: ${s.session_id === currentSessionId ? 'rgba(0,242,254,0.15)' : 'rgba(255,255,255,0.03)'}; border: 1px solid ${s.session_id === currentSessionId ? 'rgba(0,242,254,0.4)' : 'rgba(255,255,255,0.05)'}; transition: all 0.2s;">
+                    <div style="font-size: 0.8rem; font-weight: 600; color: #f8fafc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                        💬 ${escapeHtml(s.title)}
+                    </div>
+                    <div style="font-size: 0.65rem; color: #64748b; margin-top: 2px;">
+                        ${s.message_count} 則對話 · ${new Date(s.updated_at).toLocaleDateString()}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function loadSessionHistory(sessionId) {
+            if (!authToken) return;
+            currentSessionId = sessionId;
+            messageHistory = [];
+            const stream = document.getElementById('chatStream');
+            stream.innerHTML = '<div style="text-align: center; color: #00f2fe; padding: 2rem;">🔄 正在載入歷史對話...</div>';
+
+            try {
+                const res = await fetch(`/api/sessions/${sessionId}/messages`, {
+                    headers: { 'Authorization': 'Bearer ' + authToken }
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    stream.innerHTML = '';
+                    (data.messages || []).forEach(m => {
+                        appendUserMessage(m.query);
+                        appendAgentResponse({
+                            answer: m.answer,
+                            sources: m.sources,
+                            execution_time_seconds: m.response_time
+                        });
+                    });
+                    loadUserSessions();
+                }
+            } catch (e) {
+                stream.innerHTML = '<div style="text-align: center; color: #ff5252; padding: 2rem;">⚠️ 載入對話失敗</div>';
+            }
+        }
+
+        function startNewSession() {
+            currentSessionId = 'sess_' + Date.now();
+            messageHistory = [];
+            const stream = document.getElementById('chatStream');
+            stream.innerHTML = `
+                <div class="msg-row agent">
+                    <div class="avatar agent">🤖</div>
+                    <div class="bubble">
+                        <p>您好！我是 <strong>IBM FlashSystem / SVC 全系列企業級技術客服專家大腦</strong>。</p>
+                        <p>已為您開啟全新對話！您可以向我詢問任何 FlashSystem 運維 CLI、架構設計或故障排查問題。</p>
+                    </div>
+                </div>
+            `;
+            loadUserSessions();
+        }
+
         function escapeHtml(string) {
             return String(string).replace(/[&<>"'`=\/]/g, function (s) {
                 return {
@@ -1057,5 +1658,43 @@
             });
         }
     </script>
+
+    <!-- 🛡️ 工程師個人登入與 Auto-Provisioning 對話框 -->
+    <div id="portalPinModal" style="display: none; position: fixed; inset: 0; background: rgba(8,12,22,0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); z-index: 9999; align-items: center; justify-content: center; padding: 1rem;">
+        <div style="background: rgba(18,26,44,0.95); border: 1px solid rgba(0,242,254,0.3); border-radius: 16px; padding: 2rem; max-width: 380px; width: 100%; box-shadow: 0 20px 50px rgba(0,0,0,0.6); text-align: center;">
+            <div style="width: 48px; height: 48px; border-radius: 12px; background: rgba(0,242,254,0.15); border: 1px solid rgba(0,242,254,0.4); color: #00f2fe; display: flex; align-items: center; justify-content: center; font-size: 20px; margin: 0 auto 1rem;">
+                👤
+            </div>
+            <h3 style="color: #f8fafc; font-size: 18px; font-weight: 700; margin-bottom: 0.5rem; font-family: 'Outfit', sans-serif;">儲存維運工程師登入</h3>
+            <p style="color: #94a3b8; font-size: 12px; line-height: 1.5; margin-bottom: 1.5rem;">
+                輸入您的工號/姓名與密碼即可登入。<br><span style="color: #00f2fe;">✨ 首次登入將自動為您建立專屬帳號與歷史空間！</span>
+            </p>
+            <form onsubmit="submitUserAuth(event)">
+                <input 
+                    type="text" 
+                    id="usernameInput" 
+                    placeholder="請輸入工號或姓名 (如 John / E1008)" 
+                    maxlength="30"
+                    style="width: 100%; background: #0f172a; border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 0.75rem 1rem; color: #fff; font-size: 14px; outline: none; margin-bottom: 0.75rem;"
+                    required
+                >
+                <input 
+                    type="password" 
+                    id="passwordInput" 
+                    placeholder="請輸入密碼 (首次自訂，後續以此登入)" 
+                    maxlength="30"
+                    style="width: 100%; background: #0f172a; border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 0.75rem 1rem; color: #fff; font-size: 14px; outline: none; margin-bottom: 1.25rem;"
+                    required
+                >
+                <button 
+                    type="submit" 
+                    style="width: 100%; background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%); color: #080c16; font-weight: 700; border: none; border-radius: 10px; padding: 0.75rem; font-size: 14px; cursor: pointer; transition: all 0.2s; box-shadow: 0 4px 15px rgba(0,242,254,0.3);"
+                >
+                    進入專家系統
+                </button>
+                <div id="pinAuthError" style="display: none; color: #ff5252; font-size: 12px; margin-top: 0.75rem;"></div>
+            </form>
+        </div>
+    </div>
 </body>
 </html>

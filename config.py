@@ -4,10 +4,21 @@ IBM FlashSystem 專家系統 - 系統設定檔
 """
 
 import os
+import sys
 from pathlib import Path
 
-# 專案根目錄 (位於 Google Drive)
-BASE_DIR = Path(__file__).resolve().parent
+# 判斷是否處於 PyInstaller 打包環境
+IS_FROZEN = getattr(sys, "frozen", False)
+if IS_FROZEN:
+    # 打包執行時，APP_DIR 為執行檔所在資料夾
+    APP_DIR = Path(sys.executable).resolve().parent
+    BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", APP_DIR))
+else:
+    APP_DIR = Path(__file__).resolve().parent
+    BUNDLE_DIR = APP_DIR
+
+# 專案根目錄
+BASE_DIR = APP_DIR
 
 # 資料夾與檔案路徑定義
 RAW_DATA_DIR = BASE_DIR / "raw_data"
@@ -17,11 +28,24 @@ MANIFEST_FILE = BASE_DIR / "manifest.json"
 GLOBAL_VISITED_URLS_FILE = RAW_DATA_DIR / "global_visited_urls.json"
 GLOBAL_CONTENT_HASHES_FILE = RAW_DATA_DIR / "global_content_hashes.json"
 
-# 為避免 Google Drive 雲端同步時鎖定 SQLite/HNSW 向量資料庫檔案 (File Locking)，
-# 將 Vector DB 與提取圖片儲存路徑移至本機使用者家目錄下
+# 本機使用者快取與預設目錄
 LOCAL_DATA_DIR = Path.home() / ".ibm_flashsystem_kb"
 EXTRACTED_IMAGES_DIR = LOCAL_DATA_DIR / "extracted_images"
-VECTOR_DB_DIR = LOCAL_DATA_DIR / "vector_db"
+
+# 智慧定位 VECTOR_DB_DIR (優先權：環境變數 VECTOR_DB_PATH > 執行檔同目錄下的 vector_db > 家目錄下的 vector_db > 專案目錄下的 vector_db)
+if os.getenv("VECTOR_DB_PATH"):
+    VECTOR_DB_DIR = Path(os.getenv("VECTOR_DB_PATH")).resolve()
+elif os.getenv("USE_PRODUCTION_VECTOR_DB", "").lower() in ["1", "true", "yes"]:
+    VECTOR_DB_DIR = LOCAL_DATA_DIR / "vector_db"
+elif (APP_DIR / "vector_db").exists() and (APP_DIR / "vector_db" / "chroma.sqlite3").exists():
+    VECTOR_DB_DIR = APP_DIR / "vector_db"
+elif (LOCAL_DATA_DIR / "vector_db").exists() and (LOCAL_DATA_DIR / "vector_db" / "chroma.sqlite3").exists():
+    VECTOR_DB_DIR = LOCAL_DATA_DIR / "vector_db"
+else:
+    VECTOR_DB_DIR = LOCAL_DATA_DIR / "vector_db"
+
+# 靜態資源目錄
+STATIC_DIR = BUNDLE_DIR / "static" if (BUNDLE_DIR / "static").exists() else APP_DIR / "static"
 
 # 自動建立所需目錄
 for directory in [RAW_DATA_DIR, RAW_PDF_DIR, LOCAL_DATA_DIR, EXTRACTED_IMAGES_DIR, VECTOR_DB_DIR]:
@@ -48,7 +72,13 @@ OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
 # Google Gemini 專家模型設定 (方案 A - Agentic Mode)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
-LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini")  # 可選: "gemini", "ollama"
+
+# OpenAI 模型設定
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini")  # 可選: "gemini", "openai", "ollama"
 
 # 本地模型名稱設定
 EMBEDDING_MODEL = "nomic-embed-text"     # 文字向量化模型
