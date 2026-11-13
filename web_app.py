@@ -21,6 +21,16 @@ import vector_store
 import ingest
 import prompts
 import rag_core
+from key_manager import KeyManager
+
+print(f"📦 [Web Portal] 已綁定向量庫路徑: {config.VECTOR_DB_DIR}")
+
+_key_mgr = KeyManager()
+
+class KeyUpdateRequest(BaseModel):
+    provider: str
+    api_key: str
+    set_active: Optional[bool] = True
 
 app = FastAPI(
     title="IBM FlashSystem 專家系統 - 雲端問答入口 API",
@@ -36,6 +46,35 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.get("/api/settings/keys")
+def get_api_keys_status():
+    """取得當前金鑰遮罩狀態與啟用之 Provider"""
+    return _key_mgr.get_masked_status()
+
+@app.post("/api/settings/keys")
+def update_api_key(req: KeyUpdateRequest):
+    """更新使用者指定之 LLM API Key 並即時生效"""
+    p = req.provider.strip().lower()
+    if p not in ["gemini", "openai"]:
+        raise HTTPException(status_code=400, detail="不支援的模型提供者，僅支援 'gemini' 或 'openai'")
+    
+    if req.api_key:
+        _key_mgr.save_key(p, req.api_key)
+        if p == "gemini":
+            config.GEMINI_API_KEY = req.api_key
+        elif p == "openai":
+            config.OPENAI_API_KEY = req.api_key
+
+    if req.set_active:
+        _key_mgr.set_active_provider(p)
+        config.LLM_PROVIDER = p
+
+    return {
+        "success": True,
+        "message": f"成功更新 {p.capitalize()} API Key 設定！",
+        "status": _key_mgr.get_masked_status()
+    }
 
 # 併發排隊佇列與安全控制
 query_semaphore = asyncio.Semaphore(3)
@@ -193,7 +232,7 @@ async def verify_pin(req: PinVerifyRequest):
 @app.get("/", response_class=HTMLResponse)
 async def serve_portal_ui():
     """提供 Web Portal 前端介面主頁"""
-    static_file = config.BASE_DIR / "static" / "index.html"
+    static_file = config.STATIC_DIR / "index.html"
     if static_file.exists():
         with open(static_file, "r", encoding="utf-8") as f:
             return f.read()
@@ -255,70 +294,91 @@ async def query_knowledge_base_stream(req: QueryRequest, request: Request):
         chat_history = SESSIONS[session_id].get("messages", [])
 
     async def event_generator():
-        # 1. 即時推送思考階段
-        yield f"event: thinking\ndata: {json.dumps({'stage': 'intent', 'text': '🧠 正在分析提問意圖與術語擴展...'}, ensure_ascii=False)}\n\n"
-        await asyncio.sleep(0.15)
-        
-        yield f"event: thinking\ndata: {json.dumps({'stage': 'retrieval', 'text': '📚 正在檢索 ChromaDB 官方知識庫 (782k chunks) 與原廠 Redbooks...'}, ensure_ascii=False)}\n\n"
-        await asyncio.sleep(0.2)
-        
-        yield f"event: thinking\ndata: {json.dumps({'stage': 'grounding', 'text': '🛡️ 正在執行 Grounding 原廠真理錨定與 CLI 語法審計...'}, ensure_ascii=False)}\n\n"
-        
-        # 2. 呼叫中央 RAG 推理核心
-        start_t = time.time()
-        result = await asyncio.to_thread(rag_core.process_query, query_text, req.top_k, chat_history)
-        duration = round(time.time() - start_t, 2)
-        answer_text = result.get("answer", "")
-        sources = result.get("sources", [])
-        provider = result.get("provider", "")
-        context_str = result.get("context_str", "")
-        
-        # 3. 審計日誌寫入 (Audit Trail)
         try:
-            audit_logger.log_conversation_turn(
-                user_id=user["user_id"],
-                session_id=session_id,
-                query_text=query_text,
-                answer_text=answer_text,
-                sources=sources,
-                context_str=context_str,
-                response_time_seconds=duration,
-                provider=provider
-            )
-        except Exception as ae:
-            print(f"[警告] 審計日誌寫入異常: {ae}")
-
-        # 推送來源標籤
-        yield f"event: citations\ndata: {json.dumps({'sources': sources[:8]}, ensure_ascii=False)}\n\n"
-        
-        # 3. 分塊即時打字推送
-        lines = answer_text.split("\n")
-        for line in lines:
-            yield f"event: content\ndata: {json.dumps({'chunk': line + chr(10)}, ensure_ascii=False)}\n\n"
-            await asyncio.sleep(0.04)
+            # 1. 即時推送思考階段
+            yield f"event: thinking\ndata: {json.dumps({'stage': 'intent', 'text': '🧠 正在分析提問意圖與術語擴展...'}, ensure_ascii=False)}\n\n"
+            await asyncio.sleep(0.15)
             
-        # 4. 推送完成信號與後續章節
-        done_payload = {
-            "status": "complete",
-            "execution_time_seconds": result.get("execution_time_seconds", 0),
-            "has_next_section": result.get("has_next_section", False),
-            "cache_id": result.get("cache_id")
-        }
-        yield f"event: done\ndata: {json.dumps(done_payload, ensure_ascii=False)}\n\n"
+            yield f"event: thinking\ndata: {json.dumps({'stage': 'retrieval', 'text': '📚 正在檢索 ChromaDB 官方知識庫 (782k chunks) 與原廠 Redbooks...'}, ensure_ascii=False)}\n\n"
+            await asyncio.sleep(0.2)
+            
+            yield f"event: thinking\ndata: {json.dumps({'stage': 'grounding', 'text': '🛡️ 正在執行 Grounding 原廠真理錨定與 CLI 語法審計...'}, ensure_ascii=False)}\n\n"
+            
+            # 2. 呼叫中央 RAG 推理核心 (搭配非同步 Keep-Alive 心跳與動態進度反饋，杜絕代理伺服器或瀏覽器閒置超時)
+            start_t = time.time()
+            query_task = asyncio.create_task(asyncio.to_thread(rag_core.process_query, query_text, req.top_k, chat_history))
+            
+            tick = 0
+            while not query_task.done():
+                await asyncio.sleep(2.0)
+                tick += 2
+                if not query_task.done():
+                    # 發送標準 SSE 心跳防止 HTTP 連線閒置
+                    yield f": keepalive {tick}\n\n"
+                    # 每 4 秒更新一次即時狀態計時，讓使用者清楚知道後台正在活躍運算
+                    if tick % 4 == 0:
+                        yield f"event: thinking\ndata: {json.dumps({'stage': 'grounding', 'text': f'🛡️ 正在執行原廠真理錨定與大模型自主核實 (深度運算中 {tick}s)...'}, ensure_ascii=False)}\n\n"
+            
+            result = await query_task
+            duration = round(time.time() - start_t, 2)
+            answer_text = result.get("answer", "")
+            sources = result.get("sources", [])
+            provider = result.get("provider", "")
+            context_str = result.get("context_str", "")
+            
+            # 3. 審計日誌寫入 (Audit Trail)
+            try:
+                audit_logger.log_conversation_turn(
+                    user_id=user["user_id"],
+                    session_id=session_id,
+                    query_text=query_text,
+                    answer_text=answer_text,
+                    sources=sources,
+                    context_str=context_str,
+                    response_time_seconds=duration,
+                    provider=provider
+                )
+            except Exception as ae:
+                print(f"[警告] 審計日誌寫入異常: {ae}")
 
-        # 紀錄 Session
-        if req.session_id:
-            if req.session_id not in SESSIONS:
-                SESSIONS[req.session_id] = {
-                    "id": req.session_id,
-                    "title": query_text[:30],
-                    "created_at": time.time(),
-                    "messages": []
-                }
-            sess = SESSIONS[req.session_id]
-            sess["messages"].append({"role": "user", "content": query_text})
-            sess["messages"].append({"role": "assistant", "content": answer_text})
-            sess["messages"] = sess["messages"][-20:]
+            # 推送來源標籤
+            yield f"event: citations\ndata: {json.dumps({'sources': sources[:8]}, ensure_ascii=False)}\n\n"
+            
+            # 4. 分塊即時打字推送
+            lines = answer_text.split("\n")
+            for line in lines:
+                yield f"event: content\ndata: {json.dumps({'chunk': line + chr(10)}, ensure_ascii=False)}\n\n"
+                await asyncio.sleep(0.02)
+                
+            # 5. 推送完成信號
+            done_payload = {
+                "status": "complete",
+                "execution_time_seconds": result.get("execution_time_seconds", 0),
+                "has_next_section": result.get("has_next_section", False),
+                "cache_id": result.get("cache_id")
+            }
+            yield f"event: done\ndata: {json.dumps(done_payload, ensure_ascii=False)}\n\n"
+
+            # 紀錄 Session
+            if req.session_id:
+                if req.session_id not in SESSIONS:
+                    SESSIONS[req.session_id] = {
+                        "id": req.session_id,
+                        "title": query_text[:30],
+                        "created_at": time.time(),
+                        "messages": []
+                    }
+                sess = SESSIONS[req.session_id]
+                sess["messages"].append({"role": "user", "content": query_text})
+                sess["messages"].append({"role": "assistant", "content": answer_text})
+                sess["messages"] = sess["messages"][-20:]
+
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            err_str = f"❌ 處理過程中發生異常: {str(e)}"
+            yield f"event: content\ndata: {json.dumps({'chunk': err_str}, ensure_ascii=False)}\n\n"
+            yield f"event: done\ndata: {json.dumps({'status': 'error', 'error': str(e)}, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 

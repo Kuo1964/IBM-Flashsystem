@@ -623,7 +623,7 @@
             40% { opacity: 1; transform: scale(1.1); }
         }
 
-        /* Image Modal */
+        /* Image & Settings Modal */
         .modal {
             display: none;
             position: fixed;
@@ -635,6 +635,32 @@
         .modal-content {
             max-width: 90%; max-height: 90%;
             border-radius: 8px; border: 1px solid var(--card-border);
+        }
+        .key-modal-box {
+            background: #0d1322;
+            border: 1px solid var(--card-border-glow);
+            border-radius: 12px;
+            padding: 1.5rem;
+            width: 90%;
+            max-width: 480px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        .key-input {
+            width: 100%;
+            padding: 0.6rem 0.8rem;
+            background: rgba(15, 23, 42, 0.8);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            color: #fff;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+        }
+        .key-input:focus {
+            outline: none;
+            border-color: var(--primary-accent);
         }
 
         @media (max-width: 768px) {
@@ -662,6 +688,7 @@
 
         <div class="sidebar-footer">
             <div id="statsSummary">📚 72 本手冊 · 739.5k 筆切片</div>
+            <button class="btn-export" onclick="openKeyModal()" style="background: rgba(255,255,255,0.08); border: 1px solid var(--card-border-glow); margin-bottom: 6px;">⚙️ 設定 API Key (BYOK)</button>
             <button class="btn-export" onclick="exportToPdf()" style="background: linear-gradient(135deg, #0ea5e9, #0284c7); margin-bottom: 6px;">📥 匯出 PDF 報告</button>
             <button class="btn-export" onclick="exportCurrentSession()">📋 匯出 Markdown</button>
         </div>
@@ -731,16 +758,141 @@
         <img class="modal-content" id="modalImg">
     </div>
 
+    <!-- API Key Settings Modal -->
+    <div id="keyModal" class="modal" style="display: none;">
+        <div class="key-modal-box" onclick="event.stopPropagation()">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h3 style="font-family: 'Outfit', sans-serif; font-size: 1.1rem; color: var(--primary-accent);">⚙️ 自備大語言模型 API Key (BYOK)</h3>
+                <span style="cursor: pointer; font-size: 1.2rem; color: var(--text-muted);" onclick="closeKeyModal()">✕</span>
+            </div>
+            <p style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.4;">
+                請選擇您偏好使用的大語言模型，並輸入您專屬的 API Key。金鑰將安全持久化儲存於您本機設備。
+            </p>
+            <div>
+                <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 0.4rem;">當前主力模型 (Provider)：</label>
+                <select id="keyProviderSelect" class="key-input" style="cursor: pointer;" onchange="handleProviderChange()">
+                    <option value="gemini">Google Gemini (推薦：支援超大 Context Window)</option>
+                    <option value="openai">OpenAI (GPT-4o / GPT-4o-mini)</option>
+                </select>
+            </div>
+            <div>
+                <label id="keyInputLabel" style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 0.4rem;">Google Gemini API Key：</label>
+                <input type="password" id="keyInputValue" class="key-input" placeholder="請在此貼上您的 API Key (如 AIzaSy...)" />
+                <div id="currentMaskedTip" style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.3rem;"></div>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 0.5rem;">
+                <button onclick="closeKeyModal()" style="padding: 0.5rem 1rem; border-radius: 6px; background: rgba(255,255,255,0.08); border: 1px solid var(--card-border); color: #fff; cursor: pointer;">取消</button>
+                <button onclick="saveKeySettings()" style="padding: 0.5rem 1.2rem; border-radius: 6px; background: linear-gradient(135deg, var(--secondary-accent), var(--primary-accent)); border: none; color: #000; font-weight: 700; cursor: pointer;">儲存並套用</button>
+            </div>
+            <div id="keySaveResult" style="font-size: 0.8rem; text-align: center; display: none;"></div>
+        </div>
+    </div>
+
     <script>
         let currentSessionId = 'sess_' + Date.now();
         let messageHistory = [];
         let isGenerating = false;
+        let cachedKeyStatus = {};
 
         // 初始化
         window.addEventListener('DOMContentLoaded', () => {
             fetchStats();
+            loadKeySettings(false);
             marked.setOptions({ gfm: true, breaks: true });
         });
+
+        async function loadKeySettings(shouldOpenIfEmpty = false) {
+            try {
+                const res = await fetch('/api/settings/keys');
+                if (res.ok) {
+                    cachedKeyStatus = await res.json();
+                    const provider = cachedKeyStatus.active_provider || 'gemini';
+                    const select = document.getElementById('keyProviderSelect');
+                    if (select) select.value = provider;
+                    updateKeyModalDisplay();
+
+                    // 若兩個金鑰皆空，主動彈出設定提示
+                    if (shouldOpenIfEmpty && !cachedKeyStatus.gemini_masked && !cachedKeyStatus.openai_masked) {
+                        openKeyModal();
+                    }
+                }
+            } catch (err) {
+                console.warn('載入金鑰狀態失敗:', err);
+            }
+        }
+
+        function openKeyModal() {
+            loadKeySettings(false);
+            document.getElementById('keyModal').style.display = 'flex';
+        }
+
+        function closeKeyModal() {
+            document.getElementById('keyModal').style.display = 'none';
+            document.getElementById('keySaveResult').style.display = 'none';
+        }
+
+        function handleProviderChange() {
+            updateKeyModalDisplay();
+        }
+
+        function updateKeyModalDisplay() {
+            const provider = document.getElementById('keyProviderSelect').value;
+            const label = document.getElementById('keyInputLabel');
+            const tip = document.getElementById('currentMaskedTip');
+            const input = document.getElementById('keyInputValue');
+            input.value = '';
+
+            if (provider === 'gemini') {
+                label.innerText = 'Google Gemini API Key：';
+                input.placeholder = '請貼上 Gemini API Key (如 AIzaSy...)';
+                const masked = cachedKeyStatus.gemini_masked;
+                tip.innerText = masked ? `目前已配置金鑰：${masked}` : '尚未配置 Gemini API Key';
+                tip.style.color = masked ? 'var(--success-color)' : 'var(--warning-color)';
+            } else {
+                label.innerText = 'OpenAI API Key：';
+                input.placeholder = '請貼上 OpenAI API Key (如 sk-proj-...)';
+                const masked = cachedKeyStatus.openai_masked;
+                tip.innerText = masked ? `目前已配置金鑰：${masked}` : '尚未配置 OpenAI API Key';
+                tip.style.color = masked ? 'var(--success-color)' : 'var(--warning-color)';
+            }
+        }
+
+        async function saveKeySettings() {
+            const provider = document.getElementById('keyProviderSelect').value;
+            const apiKey = document.getElementById('keyInputValue').value.trim();
+            const resultDiv = document.getElementById('keySaveResult');
+            resultDiv.style.display = 'block';
+            resultDiv.style.color = 'var(--text-muted)';
+            resultDiv.innerText = '儲存中...';
+
+            try {
+                const res = await fetch('/api/settings/keys', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        provider: provider,
+                        api_key: apiKey,
+                        set_active: true
+                    })
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    cachedKeyStatus = data.status;
+                    resultDiv.style.color = 'var(--success-color)';
+                    resultDiv.innerText = '✅ ' + data.message;
+                    updateKeyModalDisplay();
+                    setTimeout(() => {
+                        closeKeyModal();
+                    }, 1200);
+                } else {
+                    resultDiv.style.color = 'var(--danger-color)';
+                    resultDiv.innerText = '❌ ' + (data.detail || '儲存失敗');
+                }
+            } catch (err) {
+                resultDiv.style.color = 'var(--danger-color)';
+                resultDiv.innerText = '❌ 網路錯誤：' + err.message;
+            }
+        }
 
         async function fetchStats() {
             try {

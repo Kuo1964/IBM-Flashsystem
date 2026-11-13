@@ -250,7 +250,7 @@ def parse_single_page(url: str) -> Dict[str, Any]:
     base_path_prefix = "/".join(base_parsed.path.rstrip("/").split("/")[:-1])
 
     headers = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"}
-    result = {"url": clean_target_url, "chunks": [], "links": [], "error": None}
+    result = {"url": clean_target_url, "chunks": [], "links": [], "pdf_links": [], "error": None}
 
     try:
         html_content = ""
@@ -289,9 +289,11 @@ def parse_single_page(url: str) -> Dict[str, Any]:
             base_url_for_join += "/"
 
         valid_links = []
+        pdf_links = []
         for link in raw_links:
             full_link = urljoin(base_url_for_join, link).split("#")[0]
             if full_link.lower().endswith(".pdf"):
+                pdf_links.append(full_link)
                 continue
             link_parsed = urlparse(full_link)
             if link_parsed.netloc == base_domain and link_parsed.path.startswith(base_path_prefix):
@@ -300,6 +302,7 @@ def parse_single_page(url: str) -> Dict[str, Any]:
                         valid_links.append(full_link)
         
         result["links"] = list(set(valid_links))
+        result["pdf_links"] = list(set(pdf_links))
         return result
 
     except Exception as e:

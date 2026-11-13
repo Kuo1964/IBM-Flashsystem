@@ -210,6 +210,46 @@ class RAGEngine:
         return text
 
     @classmethod
+    def _call_openai_api(cls, prompt_text: str, max_tokens: int = 8192, chat_history: List[Dict[str, str]] = None) -> str:
+        """
+        調用 OpenAI API (支援 gpt-4o, gpt-4o-mini 或相容端點)
+        """
+        if not getattr(config, "OPENAI_API_KEY", ""):
+            return ""
+        try:
+            api_url = f"{config.OPENAI_BASE_URL.rstrip('/')}/chat/completions"
+            headers = {
+                "Authorization": f"Bearer {config.OPENAI_API_KEY}",
+                "Content-Type": "application/json"
+            }
+            messages = []
+            if chat_history:
+                for msg in chat_history[-4:]:
+                    role = "user" if msg.get("role") in ["user", "human"] else "assistant"
+                    text_content = msg.get("content", "").strip()
+                    if text_content:
+                        messages.append({"role": role, "content": text_content})
+            messages.append({"role": "user", "content": prompt_text})
+
+            payload = {
+                "model": config.OPENAI_MODEL,
+                "messages": messages,
+                "temperature": 0.1,
+                "max_tokens": max_tokens
+            }
+
+            with httpx.Client(timeout=120.0) as client:
+                resp = client.post(api_url, json=payload, headers=headers)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    choices = data.get("choices", [])
+                    if choices and "message" in choices[0]:
+                        return choices[0]["message"].get("content", "").strip()
+        except Exception as e:
+            print(f"  [警告] OpenAI API 呼叫異常: {e}")
+        return ""
+
+    @classmethod
     def _call_gemini_api(cls, prompt_text: str, max_tokens: int = 8192, chat_history: List[Dict[str, str]] = None) -> str:
         """
         調用 Google Gemini API (支援 Smart Context Isolation 多輪防失焦架構)
@@ -585,10 +625,17 @@ class RAGEngine:
         next_section_index = None
         next_section_title = None
 
-        # Level 1: 優先嘗試 Google Gemini 專家大模型 (統一使用 Antigravity Master 提示詞，輸出完整架構與 CLI 步驟)
-        if config.GEMINI_API_KEY and config.LLM_PROVIDER == "gemini":
+        # Level 1: 依據 Provider 調用雲端大模型 (Google Gemini 或 OpenAI)
+        if config.LLM_PROVIDER == "openai" and getattr(config, "OPENAI_API_KEY", ""):
             master_prompt = prompts.build_antigravity_master_prompt(q_raw, context_str, intent=intent)
-            answer_text = cls._call_gemini_api(master_prompt, max_tokens=8192)
+            answer_text = cls._call_openai_api(master_prompt, max_tokens=8192, chat_history=chat_history)
+            if answer_text:
+                tier_label = "架構設計與規格諮詢" if intent in ["tier2_spec", "tier4_architecture"] else ("CLI 指令服務" if intent == "tier1_cli" else "故障排查診斷")
+                used_provider = f"OpenAI ({config.OPENAI_MODEL}) [Antigravity 統一專家大腦 - {tier_label}]"
+
+        elif config.GEMINI_API_KEY and config.LLM_PROVIDER == "gemini":
+            master_prompt = prompts.build_antigravity_master_prompt(q_raw, context_str, intent=intent)
+            answer_text = cls._call_gemini_api(master_prompt, max_tokens=8192, chat_history=chat_history)
             if answer_text:
                 tier_label = "架構設計與規格諮詢" if intent in ["tier2_spec", "tier4_architecture"] else ("CLI 指令服務" if intent == "tier1_cli" else "故障排查診斷")
                 used_provider = f"Google Gemini ({config.GEMINI_MODEL}) [Antigravity 統一專家大腦 - {tier_label}]"

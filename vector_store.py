@@ -5,49 +5,39 @@ import re
 from typing import List, Dict, Any, Optional
 import httpx
 import uuid
+from embedding_adapter import UniversalEmbeddingFunction
 
-class OllamaEmbeddingFunction(chromadb.EmbeddingFunction):
-    """自訂 ChromaDB 使用的 Ollama Embedding 介面"""
-    def __init__(self, model_name: str = config.EMBEDDING_MODEL, host: str = config.OLLAMA_HOST):
-        self.model_name = model_name
-        self.host = host
-
-    def __call__(self, input: List[str]) -> List[List[float]]:
-        embeddings = []
-        for text in input:
-            response = httpx.post(
-                f"{self.host}/api/embeddings",
-                json={"model": self.model_name, "prompt": text},
-                timeout=120.0
-            )
-            response.raise_for_status()
-            embeddings.append(response.json()["embedding"])
-        return embeddings
+# 保留 OllamaEmbeddingFunction 名稱以維持向下相容性
+OllamaEmbeddingFunction = UniversalEmbeddingFunction
 
 from chromadb.config import Settings
 
+import threading
+
+_CHROMA_LOCK = threading.RLock()
 _CHROMA_CLIENT = None
 _CHROMA_COLLECTION = None
 
 def get_chroma_collection():
-    """取得或建立 ChromaDB 集合 (安全單例模式，徹底杜絕重複建立 Client 誘發 C++ HNSW 記憶體崩潰與佇列衝突)"""
+    """取得或建立 ChromaDB 集合 (線程安全單例模式，徹底杜絕 C++ HNSW 多線程記憶體崩潰與佇列衝突)"""
     global _CHROMA_CLIENT, _CHROMA_COLLECTION
-    if _CHROMA_COLLECTION is not None:
-        return _CHROMA_COLLECTION
+    with _CHROMA_LOCK:
+        if _CHROMA_COLLECTION is not None:
+            return _CHROMA_COLLECTION
 
-    if _CHROMA_CLIENT is None:
-        _CHROMA_CLIENT = chromadb.PersistentClient(
-            path=str(config.VECTOR_DB_DIR),
-            settings=Settings(anonymized_telemetry=False, allow_reset=False)
+        if _CHROMA_CLIENT is None:
+            _CHROMA_CLIENT = chromadb.PersistentClient(
+                path=str(config.VECTOR_DB_DIR),
+                settings=Settings(anonymized_telemetry=False, allow_reset=False)
+            )
+
+        embedding_fn = UniversalEmbeddingFunction()
+        _CHROMA_COLLECTION = _CHROMA_CLIENT.get_or_create_collection(
+            name="ibm_flashsystem_kb",
+            embedding_function=embedding_fn,
+            metadata={"hnsw:space": "cosine"}
         )
-
-    embedding_fn = OllamaEmbeddingFunction()
-    _CHROMA_COLLECTION = _CHROMA_CLIENT.get_or_create_collection(
-        name="ibm_flashsystem_kb",
-        embedding_function=embedding_fn,
-        metadata={"hnsw:space": "cosine"}
-    )
-    return _CHROMA_COLLECTION
+        return _CHROMA_COLLECTION
 
 def add_chunks_to_db(chunks: List[Dict[str, Any]]):
     """將文字 Chunk 寫入知識庫 (正統 ChromaDB API)"""
@@ -513,12 +503,19 @@ def query_kb(query_text: str, top_k: int = 60, min_similarity: float = 0.0, expa
     if any(k in q_lower_check for k in ["ndvm", "volume mobility", "non-disruptive volume", "無中斷磁區遷移", "在線提供 i/o", "在線遷移", "moving a volume between i/o groups", "moving volume between i/o groups"]):
         try:
             coll = get_chroma_collection()
-            # 1. 主動召回 SG24-8542 第 620~622 頁
-            sg_res = coll.get(
-                where={"source": "sg248542"},
-                limit=5000,
-                include=["metadatas", "documents"]
-            )
+            with _CHROMA_LOCK:
+                # 1. 主動召回 SG24-8542 第 620~622 頁
+                sg_res = coll.get(
+                    where={"source": "sg248542"},
+                    limit=5000,
+                    include=["metadatas", "documents"]
+                )
+                # 2. 主動召回 moving-volume-between-io-groups 官方網頁
+                web_res = coll.get(
+                    where={"url": "https://www.ibm.com/docs/en/flashsystem-7x00/9.1.0?topic=migration-moving-volume-between-io-groups"},
+                    limit=40,
+                    include=["metadatas", "documents"]
+                )
             for idx, (m, doc_text) in enumerate(zip(sg_res.get("metadatas", []), sg_res.get("documents", []))):
                 pg = m.get("page")
                 if pg in [620, 621, 622]:
@@ -536,12 +533,6 @@ def query_kb(query_text: str, top_k: int = 60, min_similarity: float = 0.0, expa
                     }
                     rrf_scores[cid] = 195.0 # 極高加權
             
-            # 2. 主動召回 moving-volume-between-io-groups 官方網頁
-            web_res = coll.get(
-                where={"url": "https://www.ibm.com/docs/en/flashsystem-7x00/9.1.0?topic=migration-moving-volume-between-io-groups"},
-                limit=40,
-                include=["metadatas", "documents"]
-            )
             for idx, (m, doc_text) in enumerate(zip(web_res.get("metadatas", []), web_res.get("documents", []))):
                 if not is_pure_toc_chunk(doc_text) and len(doc_text.strip()) > 80:
                     cid = f"web_moving_volume_iogrp_{idx}"
@@ -650,10 +641,11 @@ def query_kb(query_text: str, top_k: int = 60, min_similarity: float = 0.0, expa
         dense_q = re.sub(r'[\r\n\t]+', ' ', query_text).strip()
         if len(dense_q) > 120:
             dense_q = dense_q[:120].rsplit(' ', 1)[0] if ' ' in dense_q[:120] else dense_q[:120]
-        v_res = collection.query(
-            query_texts=[dense_q],
-            n_results=min(top_k, 15)
-        )
+        with _CHROMA_LOCK:
+            v_res = collection.query(
+                query_texts=[dense_q],
+                n_results=min(top_k, 15)
+            )
     except Exception as ve:
         print(f"[安全熔斷] 向量底層庫檢索安全旁路保護觸發: {ve}，全面由 SQLite 倒排與官方字典雙軌保障！")
         v_res = None
