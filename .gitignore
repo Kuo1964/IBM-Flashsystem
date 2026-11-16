@@ -10,5 +10,6 @@ output.txt
 raw_data/pdfs/
 raw_data/extracted_images/
 raw_data/enrichment_state.json
+raw_data/authoritative_pdfs_fts.sqlite3
 worktrees/
 .scratch/

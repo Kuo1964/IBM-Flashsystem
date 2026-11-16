@@ -62,68 +62,6 @@ class RAGEngine:
             f"建議完成配置變更後，透過系統管理介面或 CLI 命令 (`lsvolumegroup` / `lsreplicationpolicy` / `lssystem`) 進行健康度與 RPO 狀態確認。"
         )
 
-    @classmethod
-    def process_query(cls, query_text: str, top_k: int = 25) -> Dict[str, Any]:
-        """
-        最高權威檢索與推理處理介面 (支援超大 Context Window top_k=25)
-        """
-        start_time = time.time()
-        q_clean = query_text.strip()
-        q_clean = re.sub(r"^@\w+\s*", "", q_clean).strip()
-
-
-        if not q_clean:
-            return {"answer": "提問內容不能為空", "sources": [], "chunks_count": 0, "cached": False}
-
-        # 1. 檢索向量庫資料 (對齊過濾閥值)
-        retrieved_chunks = vector_store.query_kb(query_text=q_clean, top_k=top_k, min_similarity=0.0)
-
-        if not retrieved_chunks:
-            duration = round(time.time() - start_time, 2)
-            return {
-                "answer": "【知識庫檢索結果】：知識庫中找不到與您提問相關的官方技術文檔。",
-                "sources": [],
-                "chunks_count": 0,
-                "execution_time_seconds": duration,
-                "cached": False
-            }
-
-        # 2. 整理來源資訊與上下文
-        sources_list = []
-        context_str = ""
-        for idx, item in enumerate(retrieved_chunks, 1):
-            meta = item["metadata"]
-            source = meta.get("source", "未知來源")
-            page = meta.get("page", 1)
-            score = item.get("similarity_score", 0.0)
-            item_type = meta.get("type", "text")
-            image_path = meta.get("image_path", "")
-            image_id = meta.get("image_id", "")
-            url = meta.get("url", "")
-            
-            src_record = {
-                "id": idx,
-                "source": source,
-                "page": page,
-                "score": score,
-                "type": item_type
-            }
-            if image_path:
-                src_record["image_path"] = image_path
-                src_record["image_id"] = image_id
-            if url:
-                src_record["url"] = url
-
-            sources_list.append(src_record)
-            
-            # 組裝給大模型的上下文描述
-            header = f"[{idx}] 來源: {source} (第 {page} 頁)"
-            if item_type == "image_summary":
-                header += f" [技術圖表摘要: {image_id}]"
-            elif item_type == "web" or url:
-                header += f" [官方線上網頁: {url}]"
-            context_str += f"{header}\n{item['content']}\n\n"
-
     @staticmethod
     def _is_truncated(text: str, finish_reason: str = "") -> bool:
         """
@@ -711,30 +649,38 @@ class RAGEngine:
 
         answer_text = re.sub(r"!\[(.*?)\]\((.*?)\)", _normalize_img_url, answer_text)
 
-        # 6. 🛡️ 大語言模型自主真理核實與反思審查 (LLM-as-a-Judge Grounding Verification)
-        # 直接交由大語言模型比對官方文檔與網頁支援，自主校準邏輯，徹底消除人工正則與白名單誤殺
-        if config.GEMINI_API_KEY and config.LLM_PROVIDER == "gemini" and answer_text and len(answer_text) > 100:
-            try:
-                judge_prompt = prompts.build_grounding_judge_prompt(q_raw, context_str, answer_text)
-                judged_answer = cls._call_gemini_api(judge_prompt, max_tokens=8192)
-                if judged_answer and len(judged_answer) > 80:
-                    answer_text = cls._heal_markdown_tags(judged_answer)
-                    answer_text = re.sub(r"!\[(.*?)\]\((.*?)\)", _normalize_img_url, answer_text)
-                    print("[真理審查] ✅ 大語言模型自主真理核實 (LLM-as-a-Judge) 審查通過！")
-            except Exception as e:
-                print(f"[真理審查提示] LLM 自主審查略過: {e}")
-
-        # 7. 🧹 徹底剔除任何開頭冗長的廢話寒暄 (直擊技術核心)
+        # 6. 🧹 徹底剔除任何開頭冗長的廢話寒暄 (直擊技術核心)
         answer_text = re.sub(r'^(?:您好[，,！!\s]*)?(?:身為\s*IBM\s*Storage\s*Virtualize[^\n]*\n*)+', '', answer_text, flags=re.IGNORECASE).strip()
         answer_text = re.sub(r'^(?:您好[，,！!\s]*)?(?:我是\s*IBM\s*Storage\s*Virtualize[^\n]*\n*)+', '', answer_text, flags=re.IGNORECASE).strip()
 
-        # 8. 🛡️ 微碼語法與引述審查閘門 (Grounding Syntax & Fake Command Auto-Correction)
+        # 7. 🛡️ 微碼語法清洗與條件式 LLM-as-a-Judge 真理審查閘門
         try:
             import grounding_auditor
             auditor = grounding_auditor.GroundingAuditor()
             answer_text = auditor.sanitize_and_correct_commands(answer_text)
+            audit_res = auditor.audit_response(q_raw, answer_text)
+
+            if (
+                not audit_res.get("passed", True)
+                and config.GEMINI_API_KEY
+                and config.LLM_PROVIDER == "gemini"
+                and answer_text
+                and len(answer_text) > 100
+            ):
+                judge_prompt = prompts.build_grounding_judge_prompt(
+                    q_raw,
+                    context_str,
+                    answer_text,
+                    violations=audit_res.get("corrections")
+                )
+                judged_answer = cls._call_gemini_api(judge_prompt, max_tokens=8192)
+                if judged_answer and len(judged_answer) > 80:
+                    answer_text = cls._heal_markdown_tags(judged_answer)
+                    answer_text = re.sub(r"!\[(.*?)\]\((.*?)\)", _normalize_img_url, answer_text)
+                    answer_text = auditor.sanitize_and_correct_commands(answer_text)
+                    print("[真理審查] ✅ 條件式 LLM-as-a-Judge 針對性違規校準完成！")
         except Exception as e:
-            print(f"[語法閘門提示] 語法清洗略過: {e}")
+            print(f"[語法與真理閘門提示] 審查略過: {e}")
 
         duration = round(time.time() - start_time, 2)
 
@@ -837,13 +783,13 @@ class RAGEngine:
 
 
 
-def process_query(query_text: str, top_k: int = 5, chat_history: List[Dict[str, str]] = None) -> Dict[str, Any]:
-    """快捷調用介面 (支援多輪歷史傳入)"""
+def process_query(query_text: str, top_k: int = 25, chat_history: List[Dict[str, str]] = None) -> Dict[str, Any]:
+    """快捷調用介面 (支援多輪歷史傳入，預設檢索 top_k=25)"""
     return RAGEngine.process_query(query_text, top_k, chat_history)
 
 
-async def async_process_query(query_text: str, top_k: int = 5, chat_history: List[Dict[str, str]] = None) -> Dict[str, Any]:
-    """非同步調用介面 (供 FastAPI 使用)"""
+async def async_process_query(query_text: str, top_k: int = 25, chat_history: List[Dict[str, str]] = None) -> Dict[str, Any]:
+    """非同步調用介面 (供 FastAPI 使用，預設檢索 top_k=25)"""
     return await asyncio.to_thread(process_query, query_text, top_k, chat_history)
 
 
