@@ -15,6 +15,7 @@ from chromadb.config import Settings
 import threading
 
 _CHROMA_LOCK = threading.RLock()
+_PDF_FTS_LOCK = threading.RLock()
 _CHROMA_CLIENT = None
 _CHROMA_COLLECTION = None
 
@@ -89,130 +90,287 @@ def is_pure_toc_chunk(text: str) -> bool:
         return True
     return False
 
+
+_AUTHORITATIVE_PDF_NAMES = [
+    "sg248569.pdf", "sg248504.pdf", "sg248542.pdf", "sg248543.pdf",
+    "sg248561.pdf", "sg248585.pdf", "sg248586.pdf", "redp5704.pdf",
+    "redp5654.pdf", "redp5617.pdf", "redp5668.pdf", "redp5669.pdf",
+    "redp5734.pdf", "redp5737.pdf", "redp5741.pdf", "redp5742.pdf"
+]
+
+
+def _extract_fts_tokens(query_text: str, expanded_terms: List[str] = None) -> List[str]:
+    """萃取安全之 FTS5 檢索關鍵詞（拆解連字號並濾除雜訊與實例參數）"""
+    raw_terms = [query_text] + (expanded_terms or [])
+    tokens: List[str] = []
+    seen = set()
+    for term in raw_terms:
+        # 保留英數詞彙及 2 字以上連續非空白字元，並將含連字號複合詞同步拆解
+        for m in re.findall(r'[A-Za-z0-9][A-Za-z0-9\.\-_]*', str(term)):
+            m_clean = m.lower().strip(".-_")
+            if len(m_clean) < 2 or re.match(r'^(pool\d+|vol\d+|lun\d+|host\d+|tenant\d+)$', m_clean):
+                continue
+            if m_clean not in seen:
+                seen.add(m_clean)
+                tokens.append(m_clean)
+            if "-" in m_clean:
+                for sub in m_clean.split("-"):
+                    if len(sub) >= 2 and sub not in seen:
+                        seen.add(sub)
+                        tokens.append(sub)
+    return tokens
+
+
+def _format_fts_or_query(tokens: List[str], limit: int = 12) -> str:
+    """將詞彙安全雙引號化後組裝成 FTS5 MATCH OR 表達式"""
+    safe_terms = []
+    for tok in tokens[:limit]:
+        cleaned = tok.replace('"', "").strip()
+        if cleaned:
+            safe_terms.append(f'"{cleaned}"')
+    return " OR ".join(safe_terms)
+
+
+def build_authoritative_pdf_fts() -> str:
+    """建立或增量補齊權威紅皮書與實戰白皮書之 SQLite FTS5 索引庫"""
+    import sqlite3
+    import fitz
+
+    db_path = config.RAW_DATA_DIR / "authoritative_pdfs_fts.sqlite3"
+    with _PDF_FTS_LOCK:
+        conn = sqlite3.connect(str(db_path))
+        c = conn.cursor()
+        c.execute(
+            """
+            CREATE VIRTUAL TABLE IF NOT EXISTS pdf_pages_fts
+            USING fts5(source, page UNINDEXED, content, tokenize='unicode61')
+            """
+        )
+        c.execute(
+            """
+            CREATE TABLE IF NOT EXISTS indexed_pdfs (
+                source TEXT PRIMARY KEY,
+                file_size INTEGER
+            )
+            """
+        )
+
+        # 收集待索引 PDF 清單 (docs/*.pdf 與 raw_data/pdfs/ 核心紅皮書)
+        candidate_files = []
+        docs_dir = config.BASE_DIR / "docs"
+        if docs_dir.exists():
+            candidate_files.extend(sorted(docs_dir.glob("*.pdf")))
+        for pdf_name in _AUTHORITATIVE_PDF_NAMES:
+            p = config.RAW_PDF_DIR / pdf_name
+            if p.exists():
+                candidate_files.append(p)
+
+        c.execute("SELECT source, file_size FROM indexed_pdfs")
+        existing = dict(c.fetchall())
+
+        for pdf_path in candidate_files:
+            src_name = pdf_path.name
+            try:
+                f_size = pdf_path.stat().st_size
+            except OSError:
+                continue
+
+            if existing.get(src_name) == f_size:
+                continue
+
+            # 若檔案更新或首次索引，先清除舊頁記錄再逐頁寫入
+            c.execute("DELETE FROM pdf_pages_fts WHERE source = ?", (src_name,))
+            rows_to_insert = []
+            try:
+                with fitz.open(pdf_path) as doc:
+                    for page_idx in range(len(doc)):
+                        try:
+                            text = doc[page_idx].get_text("text")
+                            if text and len(text.strip()) >= 80 and not is_pure_toc_chunk(text):
+                                rows_to_insert.append((src_name, page_idx + 1, text.strip()))
+                        except Exception as page_err:
+                            print(f"[警告] 解析 {src_name} 第 {page_idx + 1} 頁失敗，已跳過: {page_err}")
+                            continue
+            except Exception as doc_err:
+                print(f"[警告] 開啟權威 PDF {src_name} 失敗: {doc_err}")
+                continue
+
+            if rows_to_insert:
+                c.executemany(
+                    "INSERT INTO pdf_pages_fts (source, page, content) VALUES (?, ?, ?)",
+                    rows_to_insert
+                )
+            c.execute(
+                "INSERT OR REPLACE INTO indexed_pdfs (source, file_size) VALUES (?, ?)",
+                (src_name, f_size)
+            )
+            conn.commit()
+            print(f"[權威 FTS5 索引] 已完成索引 {src_name} ({len(rows_to_insert)} 頁)")
+
+        conn.close()
+    return str(db_path)
+
+
+ensure_authoritative_pdf_fts_db = build_authoritative_pdf_fts
+
+
+def search_authoritative_pdf_fts(
+    query_text: str, expanded_terms: List[str] = None, top_k: int = 15
+) -> List[Dict[str, Any]]:
+    """依 BM25 與多詞覆蓋率檢索權威紅皮書與實戰白皮書（單一來源最多保留 2 頁）"""
+    import sqlite3
+
+    db_path = build_authoritative_pdf_fts()
+    tokens = _extract_fts_tokens(query_text, expanded_terms)
+    fts_expr = _format_fts_or_query(tokens, limit=14)
+    if not fts_expr:
+        return []
+
+    # 用於計算多概念覆蓋數之關鍵詞集合
+    concept_terms = [t.lower() for t in (expanded_terms or []) if len(t.strip()) >= 2]
+    for tok in tokens[:8]:
+        if tok not in concept_terms:
+            concept_terms.append(tok)
+
+    try:
+        conn = sqlite3.connect(db_path)
+        c = conn.cursor()
+        c.execute(
+            """
+            SELECT rowid, source, page, content, bm25(pdf_pages_fts) AS rank_score
+            FROM pdf_pages_fts
+            WHERE pdf_pages_fts MATCH ?
+            ORDER BY rank_score
+            LIMIT ?
+            """,
+            (fts_expr, top_k * 6)
+        )
+        raw_rows = c.fetchall()
+        conn.close()
+    except Exception as e:
+        print(f"[警告] 權威 PDF FTS5 檢索異常: {e}")
+        return []
+
+    scored_candidates = []
+    for rid, src_name, page_num, doc_text, bm25_score in raw_rows:
+        if is_pure_toc_chunk(doc_text):
+            continue
+        doc_lower = doc_text.lower()
+        distinct_hits = sum(1 for term in concept_terms if term in doc_lower)
+        # 結合多概念命中度與 BM25 分數排序（bm25 為負值，越負越相關）
+        scored_candidates.append((distinct_hits, -float(bm25_score), rid, src_name, page_num, doc_text))
+
+    scored_candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+
+    results: List[Dict[str, Any]] = []
+    per_source_count: Dict[str, int] = {}
+    for distinct_hits, neg_bm25, rid, src_name, page_num, doc_text in scored_candidates:
+        if per_source_count.get(src_name, 0) >= 2:
+            continue
+        per_source_count[src_name] = per_source_count.get(src_name, 0) + 1
+        results.append({
+            "id": f"auth_pdf_{src_name}_{page_num}_{rid}",
+            "content": doc_text,
+            "metadata": {
+                "source": src_name,
+                "page": int(page_num or 1),
+                "type": "pdf"
+            },
+            "similarity_score": min(0.99, round(0.75 + 0.04 * distinct_hits, 4))
+        })
+        if len(results) >= top_k:
+            break
+
+    return results
+
+
 def lexical_search_kb(query_text: str, expanded_terms: List[str] = None, top_k: int = 10) -> List[Dict[str, Any]]:
     """
-    透過 SQLite 全文關鍵字精準匹配 (Exact Lexical & Token Search)
-    專門解決數字、料號 (Part Numbers / FRU)、Feature Codes、硬體零件代碼在密集向量中語意稀釋的問題
+    透過 SQLite FTS5 BM25 全文關鍵字檢索（移除寫死專題，實施 BM25 排序與單一來源最多 2 筆上限）
     """
     import sqlite3
-    import re
-    
+
     db_path = config.VECTOR_DB_DIR / "chroma.sqlite3"
     if not db_path.exists():
         db_path = config.BASE_DIR / "vector_db" / "chroma.sqlite3"
     if not db_path.exists():
         return []
-        
-    raw_terms = [query_text] + (expanded_terms or [])
-    tokens = set()
-    for t in raw_terms:
-        matches = re.findall(r'[A-Za-z0-9\.\#\-_]+', t)
-        for m in matches:
-            m_clean = m.lower().strip()
-            if len(m_clean) >= 2 and not m_clean.isdigit():
-                tokens.add(m_clean)
-            elif len(m_clean) >= 3:
-                tokens.add(m_clean)
-                
-    if not tokens:
+
+    cleaned_tokens = _extract_fts_tokens(query_text, expanded_terms)
+    if not cleaned_tokens:
         return []
-        
+
+    FEATURE_KEYWORDS = {
+        "safeguard", "safeguarded", "snapshot", "policy", "pbr", "pbha", "replication",
+        "partition", "grid", "hyperswap", "quorum", "draid", "volume", "volumegroup",
+        "protection", "upgrade", "applysoftware", "canister", "node", "expansion",
+        "adapter", "fru", "part", "fc", "sas", "nvme", "cmmvc", "managegrid", "mktruststore",
+        "mksnapshotpolicy", "chvolumegroup", "5654", "redp5654", "ndvm", "mobility", "migratevdisk",
+        "movevdisk", "8542", "sg248542", "sg248569", "drp", "journaling", "cycling", "backpressure",
+        "3-site", "orchestrator", "partnership", "bandwidth"
+    }
+
+    feature_tokens = [tok for tok in cleaned_tokens if any(k in tok for k in FEATURE_KEYWORDS)]
+    target_tokens = feature_tokens[:8] if feature_tokens else cleaned_tokens[:8]
+    fts_expr = _format_fts_or_query(target_tokens, limit=8)
+    if not fts_expr:
+        return []
+
     try:
         conn = sqlite3.connect(str(db_path))
         c = conn.cursor()
-        
-        # 🛡️ 雙軌特徵詞分離：專題功能特徵詞 (Feature Tokens) vs 機型版本特徵詞 (Model/Version Tokens)
-        FEATURE_KEYWORDS = [
-            "safeguard", "safeguarded", "snapshot", "policy", "pbr", "replication",
-            "partition", "grid", "hyperswap", "quorum", "draid", "volume", "volumegroup",
-            "group", "protection", "upgrade", "applysoftware", "canister", "node",
-            "adapter", "fru", "part", "fc", "sas", "nvme", "cmmvc", "managegrid", "mktruststore",
-            "mksnapshotpolicy", "chvolumegroup", "5654", "redp5654", "ndvm", "mobility", "migratevdisk",
-            "movevdisk", "8542", "sg248542", "drp"
-        ]
-        
-        # 排除使用者自訂實例參數 (如 pool0, pool1, vol0 等)，避免關鍵字硬性綁死
-        cleaned_tokens = [tok for tok in tokens if not re.match(r'^(pool\d+|vol\d+|lun\d+|host\d+|tenant\d+)$', tok)]
-        
-        feature_tokens = [tok for tok in cleaned_tokens if any(k in tok for k in FEATURE_KEYWORDS)]
-        model_tokens = [tok for tok in cleaned_tokens if any(k in tok for k in ["fs", "5000", "5200", "5300", "5600", "7200", "7300", "7600", "9100", "9200", "9500", "9600", "svc", "v8", "8.5", "8.6", "8.7", "9.1"])]
-        
-        # 優先構建高效 FTS 全文檢索表達式
-        fts_queries = []
-        if any(k in " ".join(tokens) for k in ["ndvm", "mobility", "movevdisk", "8542"]):
-            fts_queries.append('("NDVM" OR "Volume mobility" OR "between I/O groups" OR "movevdisk" OR "8542")')
-        if any(k in " ".join(tokens) for k in ["safeguard", "5654"]):
-            fts_queries.append('("Safeguarded Copy" OR "5654" OR "mksnapshotpolicy")')
-        if any(k in " ".join(tokens) for k in ["grid", "managegrid"]):
-            fts_queries.append('("FlashSystem Grid" OR "managegrid" OR "mktruststore")')
-        if any(k in " ".join(tokens) for k in ["pbr", "policy-based"]):
-            fts_queries.append('("Policy-Based Replication" OR "mkreplicationpolicy")')
-            
-        # 若有專題 FTS 查詢，優先執行
-        candidate_rows = []
-        for fts_q in fts_queries:
-            sql = """
-            SELECT f.rowid, m_doc.string_value, m_src.string_value, m_url.string_value, m_pg.int_value
-            FROM embedding_fulltext_search f
-            JOIN embedding_metadata m_doc ON f.rowid = m_doc.id AND m_doc.key = 'chroma:document'
-            LEFT JOIN embedding_metadata m_src ON f.rowid = m_src.id AND m_src.key = 'source'
-            LEFT JOIN embedding_metadata m_url ON f.rowid = m_url.id AND m_url.key = 'url'
-            LEFT JOIN embedding_metadata m_pg ON f.rowid = m_pg.id AND m_pg.key = 'page'
-            WHERE f.embedding_fulltext_search MATCH ?
+
+        sql = """
+        WITH matched AS (
+            SELECT rowid, bm25(embedding_fulltext_search) AS rank_score
+            FROM embedding_fulltext_search
+            WHERE embedding_fulltext_search MATCH ?
+            ORDER BY rank_score
             LIMIT ?
-            """
-            try:
-                c.execute(sql, (fts_q, top_k))
-                for r in c.fetchall():
-                    if not is_pure_toc_chunk(r[1]):
-                        candidate_rows.append((r[0], r[1], r[2] or r[3] or "IBM Storage Virtualize", r[4] or 1, 1.5))
-            except Exception as fe:
-                print(f"[警告] FTS 專題檢索異常: {fe}")
-                
-        # 通用 FTS 詞彙檢索補齊
-        if len(candidate_rows) < top_k:
-            fts_term = " OR ".join(feature_tokens[:4]) if feature_tokens else " OR ".join(cleaned_tokens[:3])
-            if fts_term:
-                sql = """
-                SELECT f.rowid, m_doc.string_value, m_src.string_value, m_url.string_value, m_pg.int_value
-                FROM embedding_fulltext_search f
-                JOIN embedding_metadata m_doc ON f.rowid = m_doc.id AND m_doc.key = 'chroma:document'
-                LEFT JOIN embedding_metadata m_src ON f.rowid = m_src.id AND m_src.key = 'source'
-                LEFT JOIN embedding_metadata m_url ON f.rowid = m_url.id AND m_url.key = 'url'
-                LEFT JOIN embedding_metadata m_pg ON f.rowid = m_pg.id AND m_pg.key = 'page'
-                WHERE f.embedding_fulltext_search MATCH ?
-                LIMIT ?
-                """
-                try:
-                    c.execute(sql, (fts_term, top_k * 2))
-                    for r in c.fetchall():
-                        if not is_pure_toc_chunk(r[1]):
-                            candidate_rows.append((r[0], r[1], r[2] or r[3] or "IBM Storage Virtualize", r[4] or 1, 1.0))
-                except Exception:
-                    pass
-                    
-        results = []
+        )
+        SELECT m.rowid, m_doc.string_value, m_src.string_value, m_url.string_value, m_pg.int_value, m.rank_score
+        FROM matched m
+        JOIN embedding_metadata m_doc ON m.rowid = m_doc.id AND m_doc.key = 'chroma:document'
+        LEFT JOIN embedding_metadata m_src ON m.rowid = m_src.id AND m_src.key = 'source'
+        LEFT JOIN embedding_metadata m_url ON m.rowid = m_url.id AND m_url.key = 'url'
+        LEFT JOIN embedding_metadata m_pg ON m.rowid = m_pg.id AND m_pg.key = 'page'
+        ORDER BY m.rank_score
+        """
+        c.execute(sql, (fts_expr, top_k * 5))
+        rows = c.fetchall()
+        conn.close()
+
+        results: List[Dict[str, Any]] = []
         seen_ids = set()
-        for cid, doc_text, src_val, pg_val, weight in candidate_rows:
-            if cid in seen_ids:
+        per_source_count: Dict[str, int] = {}
+
+        for cid, doc_text, src_val, url_val, pg_val, bm25_score in rows:
+            if cid in seen_ids or not doc_text or is_pure_toc_chunk(doc_text):
                 continue
             seen_ids.add(cid)
-            
+
+            norm_source = src_val or url_val or "IBM Storage Virtualize"
+            if per_source_count.get(norm_source, 0) >= 2:
+                continue
+            per_source_count[norm_source] = per_source_count.get(norm_source, 0) + 1
+
             meta = {
-                "source": src_val,
-                "page": pg_val,
+                "source": norm_source,
+                "page": pg_val or 1,
                 "type": "official_doc"
             }
+            if url_val:
+                meta["url"] = url_val
+
             results.append({
                 "id": str(cid),
                 "content": doc_text,
                 "metadata": meta,
-                "similarity_score": min(0.99, 0.85 * weight)
+                "similarity_score": min(0.95, round(0.70 + min(0.25, abs(float(bm25_score or 0.0)) / 100.0), 4))
             })
             if len(results) >= top_k:
                 break
-                
-        conn.close()
+
         return results
     except Exception as e:
         print(f"[警告] 全文關鍵字檢索異常: {e}")
@@ -510,12 +668,21 @@ def query_kb(query_text: str, top_k: int = 60, min_similarity: float = 0.0, expa
                     limit=5000,
                     include=["metadatas", "documents"]
                 )
-                # 2. 主動召回 moving-volume-between-io-groups 官方網頁
+                # 2. 主動召回 moving-volume-between-io-groups 官方網頁 (相容 9.1.0 flashsystem-7x00 與 sanvolumecontroller)
+                web_url_primary = "https://www.ibm.com/docs/en/flashsystem-7x00/9.1.0?topic=migration-moving-volume-between-io-groups"
                 web_res = coll.get(
-                    where={"url": "https://www.ibm.com/docs/en/flashsystem-7x00/9.1.0?topic=migration-moving-volume-between-io-groups"},
+                    where={"url": web_url_primary},
                     limit=40,
                     include=["metadatas", "documents"]
                 )
+                if not web_res.get("documents"):
+                    web_url_primary = "https://www.ibm.com/docs/en/sanvolumecontroller/9.1.0?topic=migration-moving-volume-between-io-groups"
+                    web_res = coll.get(
+                        where={"url": web_url_primary},
+                        limit=40,
+                        include=["metadatas", "documents"]
+                    )
+            injected_sg = False
             for idx, (m, doc_text) in enumerate(zip(sg_res.get("metadatas", []), sg_res.get("documents", []))):
                 pg = m.get("page")
                 if pg in [620, 621, 622]:
@@ -532,6 +699,31 @@ def query_kb(query_text: str, top_k: int = 60, min_similarity: float = 0.0, expa
                         "similarity_score": 1.0
                     }
                     rrf_scores[cid] = 195.0 # 極高加權
+                    injected_sg = True
+
+            # 若 ChromaDB 不含 sg248542，直接從權威紅皮書 FTS5 資料庫召回第 620~622 頁
+            if not injected_sg:
+                import sqlite3
+                auth_db = build_authoritative_pdf_fts()
+                with sqlite3.connect(auth_db) as aconn:
+                    acur = aconn.cursor()
+                    acur.execute(
+                        "SELECT page, content FROM pdf_pages_fts WHERE source = 'sg248542.pdf' AND page IN (620, 621, 622)"
+                    )
+                    for pg, doc_text in acur.fetchall():
+                        cid = f"sg248542_ndvm_fts_p{pg}"
+                        chunk_map[cid] = {
+                            "id": cid,
+                            "content": doc_text,
+                            "metadata": {
+                                "source": "sg248542.pdf",
+                                "page": int(pg),
+                                "type": "pdf",
+                                "topic": "Volume Mobility & Non-Disruptive System Migration (SG248542 Sec 7.5)"
+                            },
+                            "similarity_score": 1.0
+                        }
+                        rrf_scores[cid] = 195.0
             
             for idx, (m, doc_text) in enumerate(zip(web_res.get("metadatas", []), web_res.get("documents", []))):
                 if not is_pure_toc_chunk(doc_text) and len(doc_text.strip()) > 80:
@@ -541,7 +733,7 @@ def query_kb(query_text: str, top_k: int = 60, min_similarity: float = 0.0, expa
                         "content": doc_text,
                         "metadata": {
                             "source": "IBM Documentation (9.1.0): Moving a volume between I/O groups",
-                            "url": "https://www.ibm.com/docs/en/flashsystem-7x00/9.1.0?topic=migration-moving-volume-between-io-groups",
+                            "url": web_url_primary,
                             "page": 1,
                             "type": "web"
                         },
@@ -627,85 +819,109 @@ def query_kb(query_text: str, top_k: int = 60, min_similarity: float = 0.0, expa
         except Exception as e:
             print(f"[警告] 官方表格檢索異常: {e}")
 
+    # 軌道 0.9: 權威紅皮書與實戰白皮書 BM25 FTS5 檢索軌 (Authoritative Redbooks Track)
+    pdf_chunks = search_authoritative_pdf_fts(
+        query_text=query_text, expanded_terms=expanded_terms, top_k=min(15, top_k)
+    )
+    for rank, item in enumerate(pdf_chunks):
+        cid = item["id"]
+        rrf_score = 1.0 / (10.0 + rank + 1)
+        rrf_scores[cid] = rrf_scores.get(cid, 0.0) + rrf_score
+        chunk_map[cid] = item
+
     # 軌道 1: SQLite 高效關鍵字倒排檢索軌 (Lexical Search - 精準覆蓋官方 CLI 指令與術語)
     lexical_chunks = lexical_search_kb(query_text=query_text, expanded_terms=expanded_terms, top_k=top_k)
     for rank, item in enumerate(lexical_chunks):
         cid = item["id"]
-        rrf_score = 1.0 / (15.0 + rank + 1)
+        rrf_score = 1.0 / (30.0 + rank + 1)
         rrf_scores[cid] = rrf_scores.get(cid, 0.0) + rrf_score
         chunk_map[cid] = item
 
-    # 軌道 2: 向量密集語意檢索軌 (Dense Vector Search - 專注自然語言核心語意，內建安全長度清洗與異常熔斷)
+    # 軌道 2: 向量密集語意檢索軌 (Dense Vector Search - 結合英文官方轉譯詞並防止 HNSW 記憶體溢位)
     try:
-        # 清理並限制向量密集檢索字數在 120 字內，徹底規避 ChromaDB 1.5.x Rust 底層在超長文本時的 HNSW 邊界記憶體崩潰
         dense_q = re.sub(r'[\r\n\t]+', ' ', query_text).strip()
         if len(dense_q) > 120:
             dense_q = dense_q[:120].rsplit(' ', 1)[0] if ' ' in dense_q[:120] else dense_q[:120]
-        with _CHROMA_LOCK:
-            v_res = collection.query(
-                query_texts=[dense_q],
-                n_results=min(top_k, 15)
-            )
+        dense_queries = [dense_q] if dense_q else []
+        if expanded_terms:
+            for term in expanded_terms[:3]:
+                t_clean = re.sub(r'[\r\n\t]+', ' ', str(term)).strip()
+                if t_clean and len(t_clean) <= 120 and t_clean not in dense_queries:
+                    dense_queries.append(t_clean)
+
+        if dense_queries:
+            with _CHROMA_LOCK:
+                v_res = collection.query(
+                    query_texts=dense_queries,
+                    n_results=min(top_k, 15)
+                )
+        else:
+            v_res = None
     except Exception as ve:
         print(f"[安全熔斷] 向量底層庫檢索安全旁路保護觸發: {ve}，全面由 SQLite 倒排與官方字典雙軌保障！")
         v_res = None
 
-    if v_res and v_res.get('ids') and len(v_res['ids'][0]) > 0:
-        q_ids = v_res['ids'][0]
-        q_docs = v_res['documents'][0]
-        q_metas = v_res['metadatas'][0]
-        q_dists = v_res['distances'][0] if 'distances' in v_res and v_res['distances'] else [0.0] * len(q_ids)
-        
-        for rank, (cid, doc, meta, dist) in enumerate(zip(q_ids, q_docs, q_metas, q_dists)):
-            if is_pure_toc_chunk(doc):
-                continue
-            if dist <= 2.0:
+    if v_res and v_res.get('ids'):
+        all_dists = v_res.get('distances') or []
+        for q_idx in range(len(v_res['ids'])):
+            q_ids = v_res['ids'][q_idx]
+            q_docs = v_res['documents'][q_idx]
+            q_metas = v_res['metadatas'][q_idx]
+            q_dists = all_dists[q_idx] if q_idx < len(all_dists) else [0.0] * len(q_ids)
+
+            for rank, (cid, doc, meta, dist) in enumerate(zip(q_ids, q_docs, q_metas, q_dists)):
+                if not doc or is_pure_toc_chunk(doc):
+                    continue
+
+                if dist <= 2.0:
+                    score = round(max(0.0, 1.0 - (dist / 2.0)), 4)
+                else:
+                    score = round(1.0 / (1.0 + (dist / 100.0)), 4)
+
+                if score < min_similarity:
+                    continue
+
                 rrf_score = 1.0 / (60.0 + rank + 1)
                 rrf_scores[cid] = rrf_scores.get(cid, 0.0) + rrf_score
+
+                norm_meta = dict(meta) if meta else {}
+                if not norm_meta.get("source"):
+                    norm_meta["source"] = norm_meta.get("url") or "IBM Documentation"
+
                 if cid not in chunk_map:
                     chunk_map[cid] = {
                         "id": cid,
                         "content": doc,
-                        "metadata": meta,
-                        "similarity_score": round(1.0 - (dist / 2.0), 4)
+                        "metadata": norm_meta,
+                        "similarity_score": score
                     }
-        
-        for rank, (cid, doc, meta, dist) in enumerate(zip(q_ids, q_docs, q_metas, q_dists)):
-            # 自動過濾純目錄導覽超連結清單，防止 LLM Context 噪聲
-            if is_pure_toc_chunk(doc):
-                continue
-                
-            if dist <= 2.0:
-                score = round(max(0.0, 1.0 - (dist / 2.0)), 4)
-            else:
-                score = round(1.0 / (1.0 + (dist / 100.0)), 4)
-                
-            if score < min_similarity:
-                continue
-                
-            # RRF 評分 (常數 k=60)
-            rrf_score = 1.0 / (60.0 + rank + 1)
-            rrf_scores[cid] = rrf_scores.get(cid, 0.0) + rrf_score
-            
-            if cid not in chunk_map:
-                chunk_map[cid] = {
-                    "id": cid,
-                    "content": doc,
-                    "metadata": meta,
-                    "similarity_score": score
-                }
-            else:
-                if score > chunk_map[cid]["similarity_score"]:
+                elif score > chunk_map[cid]["similarity_score"]:
                     chunk_map[cid]["similarity_score"] = score
-                    
-    # 依據綜合 RRF 分數降序排序
-    sorted_chunks = sorted(
+
+    # 依據綜合 RRF 分數降序排序，並實施全域單一來源多樣性上限 (Per-Source Cap <= 2)
+    sorted_candidates = sorted(
         chunk_map.values(),
         key=lambda item: (rrf_scores.get(item["id"], 0.0), item["similarity_score"]),
         reverse=True
     )
-    
-    return sorted_chunks[:top_k]
+
+    final_chunks: List[Dict[str, Any]] = []
+    source_counts: Dict[str, int] = {}
+    exempt_types = {"feature_lifecycle_policy", "error_code_official_definition"}
+
+    for item in sorted_candidates:
+        meta = item.get("metadata", {})
+        item_type = meta.get("type", "")
+        src = meta.get("source", "unknown")
+        if item_type not in exempt_types:
+            if source_counts.get(src, 0) >= 2:
+                continue
+            source_counts[src] = source_counts.get(src, 0) + 1
+        final_chunks.append(item)
+        if len(final_chunks) >= top_k:
+            break
+
+    return final_chunks
 
 
 

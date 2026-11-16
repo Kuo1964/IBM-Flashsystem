@@ -50,10 +50,10 @@ class TestClarificationFlow(unittest.TestCase):
         dummy_context = "【官方文件】：IBM FlashSystem 擴充指南..."
         prompt = prompts.build_antigravity_master_prompt(vague_q, dummy_context)
 
-        # 驗證是否注入了 Clarify Before Answering 提示
+        # 驗證是否注入了 Clarify Before Answering 提示且融入四步結構第一章節
         self.assertIn("提問邊界引導提示 (Clarify Before Answering)", prompt)
-        self.assertIn("關鍵架構條件釐清與情境確認", prompt)
-        self.assertIn("基準情境處置指引與標準 CLI", prompt)
+        self.assertIn("技術定性與微碼世代邊界", prompt)
+        self.assertIn("嚴格接續完成第二、三、四步的深入技術剖析", prompt)
 
     def test_prompt_injection_for_specific_query(self):
         """測試明確提問生成的提示詞不額外注入模糊警告，直接進行直答"""
