@@ -12,8 +12,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-# 定義預設專案根目錄
-PROJECT_ROOT: Path = Path("/Users/johnkuo/IBM_Flashsystem/Knowledge_DB")
+# 動態推導專案根目錄（無本機硬編碼路徑，支援獨立 Worktree 與跨機部署）
+PROJECT_ROOT: Path = Path(__file__).resolve().parents[2]
 
 # 定義必須攔截的 IBM Storage 禁用 CLI 指令清單
 REQUIRED_BLOCKED_CLIS: tuple[str, ...] = (
