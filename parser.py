@@ -172,20 +172,28 @@ def fetch_rendered_html_with_playwright(url: str) -> str:
             extra_http_headers={"Accept-Language": "en-US,en;q=0.9"}
         )
         page = context.new_page()
+        # 阻斷靜態非必要資源（圖片、字型、樣式表、音訊視頻）以實現極速 DOM 加載
+        page.route(
+            "**/*.{png,jpg,jpeg,svg,gif,webp,ico,woff,woff2,ttf,eot,css,mp4,avi,mkv}",
+            lambda r: r.abort()
+        )
         Stealth().apply_stealth_sync(page)
         
         try:
             import random
             import time
-            # 隨機延遲 1~4 秒，錯開 3 個 worker 的請求，降低 WAF 封鎖機率
-            time.sleep(random.uniform(3.0, 8.0))
-            # 延長 timeout 並等待 networkidle
-            page.goto(url, wait_until="networkidle", timeout=60000)
+            # 輕量隨機微抖動 0.2~0.5 秒，避免並發完全同相位請求
+            time.sleep(random.uniform(0.2, 0.5))
+            # 採用 domcontentloaded 快速載入 DOM，超時設為 15 秒
+            page.goto(url, wait_until="domcontentloaded", timeout=15000)
+            # 精準等待主文內容或結構元素出現，最多等待 4 秒
+            try:
+                page.wait_for_selector("article, main, #maincontent, .bx--content", timeout=4000)
+            except Exception:
+                pass
         except Exception as e:
-            # 如果超時，仍可嘗試提取目前的內容
+            # 逾時或載入中斷仍提取已渲染之 DOM
             pass
-            
-        page.wait_for_timeout(2000)
         
         html = page.content()
         for frame in page.frames:

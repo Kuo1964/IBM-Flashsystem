@@ -62,6 +62,7 @@ Auto-Provisioning 認證 + Audit Trail 全量審計日誌 + Smart Context Isolat
 | **D-06** | **通用網路數值誤判為錯誤碼**<br>(Network Value Misclassification) | 網路埠設定 (chportethernet) | 檢索前置實體抽取正則將 MTU `1500`、`9000`、連接埠 `1024` 等視為 FlashSystem 錯誤碼。 | 建立正則防護排除清單，保障 MTU 雙端一致性，同時精準保留 `1059`、`2560` 等錯誤碼穿透。 | 實測 MTU 9000 與錯誤碼 1059 同時出現時皆能精準處理。<br>✅ **已修復** |
 | **D-07** | **多輪會話上下文語意漂移**<br>(Smart Context Drift) | 多輪對話品質 | 舊有會話歷史全量滾動累加，後續技術追問被前輪不相關的產品型號誤導，造成失焦。 | 落實 ADR 0004，實作 `Smart Context Isolation`（滑動窗口 + 意圖重寫）與全量 `Audit Trail`。 | 多輪對話意圖漂移率降至 0%，審計日誌即時存檔。<br>✅ **已修復** |
 | **D-08** | **外部 Skill YAML Frontmatter 崩潰**<br>(YAML Frontmatter Parse Error) | 代理工具鏈與技能載入 | `harness2/SKILL.md` 的 `description` 字串內含有冒號加空格（`: `），導致 YAML 剖析器崩潰。 | 使用標準雙引號封裝 Frontmatter 中的字串值，通過 `yaml.safe_load` 驗證。 | 代理生態系正常識別並載入 Harness² 遞迴優化技能。<br>✅ **已修復** |
+| **D-09** | **偽造 CLI 參數與知識庫文件污染**<br>(Fake CLI Parameter & DB Poisoning) | PBHA 雙活擴充與 CLI 指令真確性 | 第三方未經驗證的 SOP 文件（包含假造參數 `chvolumegroup -suspend` / `-resume`）被索引至 FTS 資料庫，且 `GroundingAuditor` 僅比對指令首詞放行，導致非官方參數突破防護。 | 1. 清理 FTS 資料庫污染條目，替換為 100% 官方標準指南並重新索引。<br>2. 升級 `GroundingAuditor` 具備參數級模式識別與阻斷攔截。<br>3. `prompts.py` 嚴格禁止偽造該參數。 | 回歸測試 100% 通過，成功阻斷偽造指令。<br>✅ **已修復** |
 
 ---
 
@@ -172,6 +173,21 @@ Auto-Provisioning 認證 + Audit Trail 全量審計日誌 + Smart Context Isolat
 
 ---
 
+### 3.9 偽造 CLI 指令與非官方參數注入：chvolumegroup -suspend / -resume 幻覺突破 (Fake CLI Parameter Hallucination)
+* **缺陷表現**：  
+  在 PBHA 雙活環境擴充硬碟時，系統生成了非官方指令 `chvolumegroup -suspend <volume_group_name>` 與 `chvolumegroup -resume <volume_group_name>`。工程師在 FlashSystem CLI 上執行時報錯找不到該參數。
+* **根本原因 (RCA)**：  
+  1. **知識庫文件污染 (Database Poisoning)**：`docs/` 下一份未經原廠嚴格驗證的 SOP PDF (`IBM_FlashSystem_5600_PBHA_Expansion_SOP.pdf`) 含有此偽造參數，並被 FTS5 全文檢索系統 (`authoritative_pdfs_fts.sqlite3`) 索引，成為 RAG 檢索時的高相關度干擾源。
+  2. **Auditor 首詞匹配盲區 (Base Command Blind Spot)**：`GroundingAuditor` 僅提取指令第一個單詞（`chvolumegroup`），由於 `chvolumegroup` 屬於白名單合法命令，因此包含非法參數 `-suspend` 與 `-resume` 的整句命令被放行。
+  3. **提示詞約束缺失**：提示詞中未明文禁止在 `chvolumegroup` 後附加 `-suspend` 或 `-resume`。
+* **修正方案**：  
+  1. **清理與重建權威資料庫**：從 FTS 資料庫徹底刪除污染條目，並將已核對原廠手冊（REDP-5704）的正式指引 `IBM_FlashSystem_5600_PBHA_Expansion_Guide_Official.pdf` 重新索引至 FTS。
+  2. **GroundingAuditor 參數級審查升級**：在 `known_hallucination_map` 中新增 `chvolumegroup -suspend` 與 `chvolumegroup -resume`，強制糾正為官方唯一合法的 `chvolumegroupreplication -mode independent` / `chvolumegroupreplication -mode production` 或 `chvolumegroup -noreplicationpolicy`。
+  3. **提示詞嚴格防線**：在 `prompts.py` 中明確增加對該參數的禁止條款。
+  4. **建立專屬回歸測試**：撰寫 `tests/test_chvolumegroup_suspend_hallucination.py`，確保資料庫零污染、Auditor 攔截率 100%。
+
+---
+
 ## 四、架構決策記錄 (ADR) 演進與落地關係
 
 | ADR 編號 | 決策主題 | 核心解決問題 | 狀態 | 關聯檔案 |
@@ -199,6 +215,9 @@ Auto-Provisioning 認證 + Audit Trail 全量審計日誌 + Smart Context Isolat
 4. **Google Gemini 真確性多輪反覆驗證測試套件**：
    - 檔案：`test(gemini)` 系列測試
    - 成果：驗證模型在多輪追問下的抗漂移表現與實體保持能力。
+5. **chvolumegroup 非法參數與資料庫防污染回歸測試套件**：
+   - 檔案：[`tests/test_chvolumegroup_suspend_hallucination.py`](file:///Users/johnkuo/IBM_Flashsystem/Knowledge_DB/tests/test_chvolumegroup_suspend_hallucination.py)
+   - 成果：驗證 FTS 資料庫中偽造命令 `chvolumegroup -suspend` 命中率降為 0，且 `GroundingAuditor` 100% 成功攔截非法參數並提供 REDP-5704 官方糾正指令。
 
 ---
 

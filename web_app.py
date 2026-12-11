@@ -48,13 +48,15 @@ app.add_middleware(
 )
 
 @app.get("/api/settings/keys")
-def get_api_keys_status():
-    """取得當前金鑰遮罩狀態與啟用之 Provider"""
+def get_api_keys_status(request: Request) -> Dict[str, Any]:
+    """取得當前金鑰遮罩狀態與啟用之 Provider（僅限管理員存取）"""
+    require_admin(request)
     return _key_mgr.get_masked_status()
 
 @app.post("/api/settings/keys")
-def update_api_key(req: KeyUpdateRequest):
-    """更新使用者指定之 LLM API Key 並即時生效"""
+def update_api_key(req: KeyUpdateRequest, request: Request) -> Dict[str, Any]:
+    """更新使用者指定之 LLM API Key 並即時生效（僅限管理員存取）"""
+    require_admin(request)
     p = req.provider.strip().lower()
     if p not in ["gemini", "openai"]:
         raise HTTPException(status_code=400, detail="不支援的模型提供者，僅支援 'gemini' 或 'openai'")
@@ -86,13 +88,6 @@ CACHE_TTL = 3600  # 快取有效時間 (秒)
 # 提問速率限制 (Rate Limiter - 支援 Cloudflare 代理真實 IP 解析)
 USER_RATE_LIMITS: Dict[str, List[float]] = {}
 MAX_REQUESTS_PER_MINUTE = 60
-
-# 🛡️ 團隊專屬 PIN 碼授權管理 (PIN Access Guard)
-PORTAL_PIN = os.getenv("PORTAL_PIN", "8888")
-VALID_AUTH_TOKENS: set = set()
-
-class PinVerifyRequest(BaseModel):
-    pin: str
 
 class MessageItem(BaseModel):
     role: str  # "user" | "assistant"
@@ -147,57 +142,189 @@ class UserLoginRequest(BaseModel):
     username: str
     password: str
 
+
+class UserRegisterRequest(BaseModel):
+    username: str
+    password: str
+    display_name: Optional[str] = ""
+    apply_reason: Optional[str] = ""
+
+
+class ChangePasswordRequest(BaseModel):
+    old_password: str
+    new_password: str
+
+
+class AdminReviewRequest(BaseModel):
+    review_note: Optional[str] = ""
+
+
+class AdminStatusRequest(BaseModel):
+    status: str  # "approved" | "disabled"
+    review_note: Optional[str] = ""
+
+
+class AdminResetPasswordRequest(BaseModel):
+    new_password: str
+
+
 def get_current_user_from_req(request: Request) -> Optional[Dict[str, Any]]:
-    """自 Request 提取並驗證 JWT Token"""
+    """自 Request 提取並即時驗證 JWT Token 與資料庫帳號狀態"""
     auth_header = request.headers.get("authorization", "")
     if auth_header.startswith("Bearer "):
         token = auth_header.replace("Bearer ", "").strip()
-        payload = auth.verify_jwt_token(token)
-        if payload:
-            return payload
+        return auth.verify_active_user(token)
     return None
+
 
 def verify_auth_token(request: Request) -> Dict[str, Any]:
     """
-    驗證使用者 JWT Token 或 PIN 授權
-    支援個人 JWT Token 與團隊 PIN 雙軌授權
+    驗證使用者個人 JWT Token 與即時核准狀態
+    已全面停用舊版團隊 PIN 碼後門，所有請求皆須通過個人帳號驗證
     """
     user = get_current_user_from_req(request)
     if user:
         return user
-        
-    auth_header = request.headers.get("authorization", "")
-    portal_pin_header = request.headers.get("x-portal-pin", "")
-    token = ""
-    if auth_header.startswith("Bearer "):
-        token = auth_header.replace("Bearer ", "").strip()
-    elif portal_pin_header:
-        token = portal_pin_header.strip()
-        
-    if token == PORTAL_PIN or token in VALID_AUTH_TOKENS:
-        return {"user_id": 1, "username": "team_member", "role": "engineer"}
-        
+
     raise HTTPException(
         status_code=401,
-        detail="未授權存取！請輸入工號/密碼登入或輸入團隊 PIN 碼。"
+        detail="未授權存取或憑證已失效，請使用已核准的個人帳號登入。"
     )
 
-@app.post("/api/auth/login")
-async def login_or_auto_provision(req: UserLoginRequest):
-    """使用者登入與首次自動註冊建檔 (Auto-Provisioning)"""
+
+def require_admin(request: Request) -> Dict[str, Any]:
+    """強制檢核請求者必須為已登入之管理員（admin）"""
+    user = verify_auth_token(request)
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="權限不足，僅限管理員（john）執行此操作。")
+    return user
+
+
+@app.post("/api/auth/register")
+async def register_account(req: UserRegisterRequest) -> Dict[str, Any]:
+    """新使用者註冊申請（建立為 pending，待管理員 john 審核通過後始可登入）"""
     try:
-        result = auth.authenticate_or_provision_user(req.username, req.password)
-        return result
-    except ValueError as ve:
-        raise HTTPException(status_code=401, detail=str(ve))
+        return auth.register_user(
+            username=req.username,
+            password=req.password,
+            display_name=req.display_name or "",
+            apply_reason=req.apply_reason or "",
+        )
+    except auth.AuthError as ae:
+        raise HTTPException(status_code=ae.status_code, detail=ae.detail)
+
+
+@app.post("/api/auth/login")
+async def login_user(req: UserLoginRequest) -> Dict[str, Any]:
+    """正式使用者登入（僅限已核准帳號，含暴力破解鎖定防護）"""
+    try:
+        return auth.authenticate_user(req.username, req.password)
+    except auth.AuthError as ae:
+        raise HTTPException(status_code=ae.status_code, detail=ae.detail)
+
 
 @app.get("/api/auth/me")
-async def get_me(request: Request):
-    """取得當前登入者資訊"""
+async def get_me(request: Request) -> Dict[str, Any]:
+    """取得當前登入者即時狀態資訊"""
     user = get_current_user_from_req(request)
     if not user:
-        raise HTTPException(status_code=401, detail="未登入或 Token 已過期")
+        raise HTTPException(status_code=401, detail="未登入、Token 已過期或帳號已停用")
     return {"status": "success", "user": user}
+
+
+@app.post("/api/auth/change-password")
+async def change_password(req: ChangePasswordRequest, request: Request) -> Dict[str, Any]:
+    """已登入使用者自行修改密碼並換發新 Token"""
+    user = verify_auth_token(request)
+    try:
+        return auth.change_own_password(user["user_id"], req.old_password, req.new_password)
+    except auth.AuthError as ae:
+        raise HTTPException(status_code=ae.status_code, detail=ae.detail)
+
+
+# ==========================================
+# 🛡️ 管理員專用帳號審核與安全管理 API（僅限 john）
+# ==========================================
+
+@app.get("/api/admin/users")
+async def admin_list_users(request: Request) -> Dict[str, Any]:
+    """取得所有使用者清單與待審核數量（僅限管理員）"""
+    require_admin(request)
+    return auth.list_users_for_admin()
+
+
+@app.post("/api/admin/users/{user_id}/approve")
+async def admin_approve_user(
+    user_id: int,
+    request: Request,
+    req: Optional[AdminReviewRequest] = None,
+) -> Dict[str, Any]:
+    """核准待審核或曾被拒絕的使用者帳號（僅限管理員）"""
+    admin = require_admin(request)
+    try:
+        return auth.approve_user(user_id, admin["username"], req.review_note if req else "")
+    except auth.AuthError as ae:
+        raise HTTPException(status_code=ae.status_code, detail=ae.detail)
+
+
+@app.post("/api/admin/users/{user_id}/reject")
+async def admin_reject_user(
+    user_id: int,
+    request: Request,
+    req: Optional[AdminReviewRequest] = None,
+) -> Dict[str, Any]:
+    """拒絕使用者註冊申請並記錄審計理由（僅限管理員）"""
+    admin = require_admin(request)
+    try:
+        return auth.reject_user(user_id, admin["username"], req.review_note if req else "")
+    except auth.AuthError as ae:
+        raise HTTPException(status_code=ae.status_code, detail=ae.detail)
+
+
+@app.post("/api/admin/users/{user_id}/status")
+async def admin_set_user_status(
+    user_id: int,
+    req: AdminStatusRequest,
+    request: Request,
+) -> Dict[str, Any]:
+    """停權（disabled）或恢復啟用（approved）使用者帳號（僅限管理員）"""
+    admin = require_admin(request)
+    try:
+        return auth.set_user_status(user_id, req.status, admin["username"], req.review_note or "")
+    except auth.AuthError as ae:
+        raise HTTPException(status_code=ae.status_code, detail=ae.detail)
+
+
+@app.post("/api/admin/users/{user_id}/reset-password")
+async def admin_reset_user_password(
+    user_id: int,
+    req: AdminResetPasswordRequest,
+    request: Request,
+) -> Dict[str, Any]:
+    """重設指定使用者密碼並立即作廢舊 Token（僅限管理員）"""
+    admin = require_admin(request)
+    try:
+        return auth.admin_reset_password(user_id, req.new_password, admin["username"])
+    except auth.AuthError as ae:
+        raise HTTPException(status_code=ae.status_code, detail=ae.detail)
+
+
+@app.delete("/api/admin/users/{user_id}")
+async def admin_delete_user(user_id: int, request: Request) -> Dict[str, Any]:
+    """刪除指定使用者帳號（僅限管理員，禁止刪除 john）"""
+    admin = require_admin(request)
+    try:
+        return auth.delete_user(user_id, admin["username"])
+    except auth.AuthError as ae:
+        raise HTTPException(status_code=ae.status_code, detail=ae.detail)
+
+
+@app.get("/api/admin/audit-logs")
+async def admin_get_audit_logs(request: Request, limit: int = 100) -> Dict[str, Any]:
+    """查詢認證與帳號審核安全審計日誌（僅限管理員）"""
+    require_admin(request)
+    return {"status": "success", "logs": auth.list_auth_audit_logs(limit=limit)}
+
 
 @app.get("/api/sessions")
 async def get_sessions(request: Request):
@@ -219,15 +346,6 @@ async def delete_session(session_id: str, request: Request):
     user = verify_auth_token(request)
     ok = audit_logger.delete_user_session(session_id, user["user_id"])
     return {"status": "success", "deleted": ok}
-
-@app.post("/api/auth/verify")
-async def verify_pin(req: PinVerifyRequest):
-    """驗證 PIN 碼並發放 Session Token"""
-    if req.pin == PORTAL_PIN:
-        token = f"fs_token_{int(time.time())}_{os.urandom(4).hex()}"
-        VALID_AUTH_TOKENS.add(token)
-        return {"status": "ok", "token": token, "message": "PIN 碼驗證成功"}
-    raise HTTPException(status_code=401, detail="PIN 碼不正確，請重新輸入")
 
 @app.get("/", response_class=HTMLResponse)
 async def serve_portal_ui():
@@ -302,22 +420,45 @@ async def query_knowledge_base_stream(req: QueryRequest, request: Request):
             yield f"event: thinking\ndata: {json.dumps({'stage': 'retrieval', 'text': '📚 正在檢索 ChromaDB 官方知識庫 (782k chunks) 與原廠 Redbooks...'}, ensure_ascii=False)}\n\n"
             await asyncio.sleep(0.2)
             
-            yield f"event: thinking\ndata: {json.dumps({'stage': 'grounding', 'text': '🛡️ 正在執行 Grounding 原廠真理錨定與 CLI 語法審計...'}, ensure_ascii=False)}\n\n"
+            yield f"event: thinking\ndata: {json.dumps({'stage': 'grounding', 'text': '🛡️ 正在啟動自主研究代理與 CLI 語法審計...'}, ensure_ascii=False)}\n\n"
             
-            # 2. 呼叫中央 RAG 推理核心 (搭配非同步 Keep-Alive 心跳與動態進度反饋，杜絕代理伺服器或瀏覽器閒置超時)
+            loop = asyncio.get_running_loop()
+            progress_queue: asyncio.Queue = asyncio.Queue()
+
+            def _on_progress(msg: str) -> None:
+                try:
+                    loop.call_soon_threadsafe(progress_queue.put_nowait, msg)
+                except Exception:
+                    pass
+
+            # 2. 呼叫中央 RAG 推理核心 (即時推送代理翻書進度 + SSE Keep-Alive 心跳，杜絕瀏覽器或 Tunnel 閒置超時)
             start_t = time.time()
-            query_task = asyncio.create_task(asyncio.to_thread(rag_core.process_query, query_text, req.top_k, chat_history))
+            query_task = asyncio.create_task(
+                asyncio.to_thread(rag_core.process_query, query_text, req.top_k, chat_history, _on_progress)
+            )
             
             tick = 0
+            last_emit_tick = 0
             while not query_task.done():
-                await asyncio.sleep(2.0)
-                tick += 2
-                if not query_task.done():
-                    # 發送標準 SSE 心跳防止 HTTP 連線閒置
-                    yield f": keepalive {tick}\n\n"
-                    # 每 4 秒更新一次即時狀態計時，讓使用者清楚知道後台正在活躍運算
-                    if tick % 4 == 0:
-                        yield f"event: thinking\ndata: {json.dumps({'stage': 'grounding', 'text': f'🛡️ 正在執行原廠真理錨定與大模型自主核實 (深度運算中 {tick}s)...'}, ensure_ascii=False)}\n\n"
+                await asyncio.sleep(0.5)
+                while not progress_queue.empty():
+                    p_msg = progress_queue.get_nowait()
+                    last_emit_tick = tick
+                    yield f"event: thinking\ndata: {json.dumps({'stage': 'grounding', 'text': p_msg}, ensure_ascii=False)}\n\n"
+
+                tick += 1
+                if not query_task.done() and tick % 4 == 0:
+                    # 每 2 秒發送標準 SSE 心跳防止 HTTP 連線閒置
+                    yield f": keepalive {tick // 2}\n\n"
+                    # 若距上次進度發送超過 6 秒，更新即時等待計時提示
+                    if tick - last_emit_tick >= 12:
+                        sec = tick // 2
+                        last_emit_tick = tick
+                        yield f"event: thinking\ndata: {json.dumps({'stage': 'grounding', 'text': f'🛡️ 自主研究代理持續研判官方手冊與 CLI 旗標中 ({sec}s)...'}, ensure_ascii=False)}\n\n"
+
+            while not progress_queue.empty():
+                p_msg = progress_queue.get_nowait()
+                yield f"event: thinking\ndata: {json.dumps({'stage': 'grounding', 'text': p_msg}, ensure_ascii=False)}\n\n"
             
             result = await query_task
             duration = round(time.time() - start_t, 2)
@@ -387,7 +528,7 @@ async def query_knowledge_base(req: QueryRequest, request: Request):
     """
     RAG 企業級客服問答端點 (支援 4-Tier 意圖分流、Session 隔離與多輪追問重寫)
     """
-    verify_pin_token(request)
+    verify_auth_token(request)
     client_ip = get_real_client_ip(request)
     check_rate_limit(client_ip)
 
@@ -460,6 +601,7 @@ async def query_architecture_section(req: SectionQueryRequest, request: Request)
     按需漸進式章節生成端點 (供前端按鈕非同步請求第 2 章或第 3 章)
     徹底避免 3 執行緒重複呼叫並防止 Cloudflare 100 秒超時
     """
+    verify_auth_token(request)
     client_ip = get_real_client_ip(request)
     check_rate_limit(client_ip)
 
@@ -513,33 +655,13 @@ async def serve_extracted_image(image_path: str):
     raise HTTPException(status_code=404, detail="找不到指定的技術圖表檔案")
 
 
-@app.get("/api/sessions")
-async def list_sessions():
-
-    """取得所有歷史對話列表"""
-    sess_list = []
-    for sid, s in SESSIONS.items():
-        sess_list.append({
-            "id": sid,
-            "title": s.get("title", "新技術諮詢"),
-            "created_at": s.get("created_at", time.time()),
-            "message_count": len(s.get("messages", []))
-        })
-    sess_list.sort(key=lambda x: x["created_at"], reverse=True)
-    return {"sessions": sess_list}
-
 @app.post("/api/sessions/{session_id}/clear")
-async def clear_session(session_id: str):
-    """清除指定會話記錄"""
+async def clear_session(session_id: str, request: Request):
+    """清除指定會話記錄（須驗證使用者身分）"""
+    verify_auth_token(request)
     if session_id in SESSIONS:
         del SESSIONS[session_id]
     return {"status": "success", "session_id": session_id}
-
-
-
-
-
-
 
 
 @app.get("/api/health")
@@ -550,8 +672,9 @@ async def health_check():
 
 @app.post("/api/cache/clear")
 @app.get("/api/cache/clear")
-async def clear_query_cache():
-    """清空語意快取"""
+async def clear_query_cache(request: Request):
+    """清空語意快取（僅限管理員存取）"""
+    require_admin(request)
     global QUERY_CACHE
     count = len(QUERY_CACHE)
     QUERY_CACHE.clear()

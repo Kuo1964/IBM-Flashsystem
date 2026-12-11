@@ -19,6 +19,61 @@ _PDF_FTS_LOCK = threading.RLock()
 _CHROMA_CLIENT = None
 _CHROMA_COLLECTION = None
 
+def _ensure_embeddings_queue_watermark(db_path: str) -> None:
+    """確保 ChromaDB embeddings_queue 序列水位線不低於 max_seq_id，防止清空佇列後新紀錄因 seq_id 重置而遭靜默丟棄。"""
+    import sqlite3
+    from pathlib import Path
+
+    p = Path(db_path)
+    if not p.exists():
+        return
+
+    def _decode_seq(val: Any) -> int:
+        if val is None:
+            return 0
+        if isinstance(val, int):
+            return val
+        if isinstance(val, (bytes, bytearray)):
+            return int.from_bytes(val, "big")
+        return int(val)
+
+    try:
+        conn = sqlite3.connect(str(p), timeout=10.0)
+        c = conn.cursor()
+        tables = {
+            r[0]
+            for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        }
+        if "max_seq_id" not in tables or "embeddings_queue" not in tables:
+            conn.close()
+            return
+
+        seq_rows = c.execute("SELECT seq_id FROM max_seq_id").fetchall()
+        max_recorded_seq = max((_decode_seq(r[0]) for r in seq_rows), default=0)
+        cur_queue_max = c.execute("SELECT MAX(seq_id) FROM embeddings_queue").fetchone()[0]
+        cur_queue_seq = _decode_seq(cur_queue_max)
+
+        if max_recorded_seq > 0 and cur_queue_seq < max_recorded_seq:
+            # 尋找主集合之 topic 名稱（預設為 ibm_flashsystem_kb）
+            col_row = c.execute(
+                "SELECT id FROM collections WHERE name = 'ibm_flashsystem_kb' LIMIT 1"
+            ).fetchone()
+            col_id = col_row[0] if col_row else "5469e8b0-ab62-45e0-b5cb-ec069c221c81"
+            topic_name = f"persistent://default/default/{col_id}"
+            c.execute(
+                """
+                INSERT OR REPLACE INTO embeddings_queue (seq_id, operation, topic, id, encoding, metadata)
+                VALUES (?, 3, ?, '__seq_watermark_anchor__', 'FLOAT32', '{}')
+                """,
+                (max_recorded_seq, topic_name),
+            )
+            conn.commit()
+            print(f"[ChromaDB 水位修復] 已對齊 embeddings_queue 水位線至 seq_id={max_recorded_seq}。")
+        conn.close()
+    except Exception as e:
+        print(f"[警告] embeddings_queue 水位線檢查異常: {e}")
+
+
 def get_chroma_collection():
     """取得或建立 ChromaDB 集合 (線程安全單例模式，徹底杜絕 C++ HNSW 多線程記憶體崩潰與佇列衝突)"""
     global _CHROMA_CLIENT, _CHROMA_COLLECTION
@@ -27,6 +82,7 @@ def get_chroma_collection():
             return _CHROMA_COLLECTION
 
         if _CHROMA_CLIENT is None:
+            _ensure_embeddings_queue_watermark(str(config.VECTOR_DB_DIR / "chroma.sqlite3"))
             _CHROMA_CLIENT = chromadb.PersistentClient(
                 path=str(config.VECTOR_DB_DIR),
                 settings=Settings(anonymized_telemetry=False, allow_reset=False)
@@ -78,14 +134,36 @@ def delete_source_from_db(source_name: str):
     print(f"  [資訊] 已清除來源 '{source_name}' 之舊記錄。")
 
 def is_pure_toc_chunk(text: str) -> bool:
-    """判斷是否為純目錄導覽/超連結列表 Chunk (過濾無意義的 TOC 噪聲)"""
+    """判斷是否為純目錄導覽、縮寫詞彙表或超連結列表 Chunk (過濾無意義的 TOC 與 Glossary 噪聲)"""
     if not text:
         return False
+    text_lower = text.lower()
+    # 過濾 IBM 紅皮書縮寫對照頁與線上文件 Glossary / 導覽索引頁
+    if (
+        "abbreviations and acronyms" in text_lower
+        or "cdm copy data management" in text_lower
+        or ("glossary" in text_lower and "filter on titles" in text_lower)
+        or ("related publications" in text_lower and "ibm redbooks" in text_lower and "how to order" in text_lower)
+    ):
+        return True
+
     lines = [l.strip() for l in text.split('\n') if l.strip()]
     if len(lines) < 3:
         return False
     link_lines = [l for l in lines if l.startswith('- [') or l.startswith('* [') or ('](/docs/' in l and len(l) < 120)]
     dot_lines = [l for l in lines if '....' in l or '····' in l or '   . ' in l]
+
+    # 若含側邊欄導覽樹特徵則必為目錄雜訊；若為真正的新功能/變更摘要正文標頭則予以豁免，避免含連結正文被誤殺
+    is_sidebar_toc = "filter on titles" in text_lower or "close table of contents" in text_lower
+    has_whats_new_heading = any(
+        marker in text_lower
+        for marker in ("# what's new", "# what’s new", "what's new in ", "what’s new in ", "summary of changes")
+    )
+    if not is_sidebar_toc and has_whats_new_heading:
+        return False
+    if is_sidebar_toc and len(link_lines) >= 3:
+        return True
+
     if (len(link_lines) / len(lines)) >= 0.4 or (len(dot_lines) / len(lines)) >= 0.3:
         return True
     return False
@@ -98,26 +176,89 @@ _AUTHORITATIVE_PDF_NAMES = [
     "redp5734.pdf", "redp5737.pdf", "redp5741.pdf", "redp5742.pdf"
 ]
 
+# 動態版本官方指南對應之優先檔名前綴與核心指南後綴（確保每個新版號皆收錄完整但不重複索引同書）
+_CORE_GUIDE_SUFFIXES = (
+    "concept_pdfguide.pdf",
+    "svc_bkmap_cliguidebk.pdf",
+    "fs9500_pdfguide.pdf",
+    "fs7600_pdfguide.pdf",
+    "fs5600_pdfguide.pdf",
+    "sv3_pdfguide.pdf",
+)
+_PREFERRED_PREFIX_ORDER = ("SSGDKBF_", "SSF747R_", "SSDQWR_", "STPVGU_")
 
-def _extract_fts_tokens(query_text: str, expanded_terms: List[str] = None) -> List[str]:
-    """萃取安全之 FTS5 檢索關鍵詞（拆解連字號並濾除雜訊與實例參數）"""
+
+def _discover_versioned_guide_pdfs() -> List[Any]:
+    """動態掃描 RAW_PDF_DIR 下帶版本號（如 9.2.0）之核心官方指南 PDF（每版每類手冊保留代表性一份）"""
+    if not config.RAW_PDF_DIR.exists():
+        return []
+
+    selected: Dict[tuple, Any] = {}
+    for p in sorted(config.RAW_PDF_DIR.glob("*.pdf")):
+        name = p.name
+        ver_match = re.search(r'(\d+\.\d+\.\d+)', name)
+        if not ver_match:
+            continue
+        ver = ver_match.group(1)
+        # 針對 9.2.0 及未來新版本自動收錄核心指南，避免舊版 8.x/9.1.x 重複手冊過度膨脹索引
+        ver_tuple = tuple(int(x) for x in ver.split("."))
+        if ver_tuple < (9, 2, 0):
+            continue
+
+        matched_suffix = next((suf for suf in _CORE_GUIDE_SUFFIXES if name.endswith(suf)), None)
+        if not matched_suffix:
+            continue
+
+        key = (ver, matched_suffix)
+        # 依據指南類型選擇最具代表性之版本前綴，確保 SSGDKBF/SSF747R/SSDQWR/STPVGU 各司其職
+        preferred_map = {
+            "concept_pdfguide.pdf": "SSGDKBF_",
+            "svc_bkmap_cliguidebk.pdf": "SSGDKBF_",
+            "fs9500_pdfguide.pdf": "SSF747R_",
+            "fs7600_pdfguide.pdf": "SSDQWR_",
+            "fs5600_pdfguide.pdf": "SSGDKBF_",
+            "sv3_pdfguide.pdf": "STPVGU_",
+        }
+        pref = preferred_map.get(matched_suffix, "")
+        existing = selected.get(key)
+        if existing is None or (pref and name.startswith(pref)):
+            selected[key] = p
+
+    return [selected[k] for k in sorted(selected.keys())]
+
+
+def _extract_fts_tokens(query_text: str, expanded_terms: Optional[List[str]] = None) -> List[str]:
+    """萃取安全之 FTS5 檢索關鍵詞（拆解連字號、正規化版本號並濾除雜訊與實例參數）"""
     raw_terms = [query_text] + (expanded_terms or [])
     tokens: List[str] = []
     seen = set()
+
+    def _add_token(tok: str) -> None:
+        if tok and tok not in seen:
+            seen.add(tok)
+            tokens.append(tok)
+
     for term in raw_terms:
-        # 保留英數詞彙及 2 字以上連續非空白字元，並將含連字號複合詞同步拆解
+        # 保留英數詞彙及 2 字以上連續非空白字元，並將含連字號複合詞與版本號同步展開
         for m in re.findall(r'[A-Za-z0-9][A-Za-z0-9\.\-_]*', str(term)):
             m_clean = m.lower().strip(".-_")
             if len(m_clean) < 2 or re.match(r'^(pool\d+|vol\d+|lun\d+|host\d+|tenant\d+)$', m_clean):
                 continue
-            if m_clean not in seen:
-                seen.add(m_clean)
-                tokens.append(m_clean)
+            _add_token(m_clean)
+
+            # 若為版本號格式（如 v9.2.0 或 9.2.0），補充無 v 前綴版本號與緊湊版號（如 920）
+            ver_m = re.match(r'^v?(\d+)\.(\d+)(?:\.(\d+))?$', m_clean)
+            if ver_m:
+                major, minor, patch = ver_m.group(1), ver_m.group(2), ver_m.group(3)
+                ver_dot = f"{major}.{minor}" + (f".{patch}" if patch is not None else "")
+                _add_token(ver_dot)
+                if patch is not None:
+                    _add_token(f"{major}{minor}{patch}")
+
             if "-" in m_clean:
                 for sub in m_clean.split("-"):
-                    if len(sub) >= 2 and sub not in seen:
-                        seen.add(sub)
-                        tokens.append(sub)
+                    if len(sub) >= 2:
+                        _add_token(sub)
     return tokens
 
 
@@ -132,7 +273,7 @@ def _format_fts_or_query(tokens: List[str], limit: int = 12) -> str:
 
 
 def build_authoritative_pdf_fts() -> str:
-    """建立或增量補齊權威紅皮書與實戰白皮書之 SQLite FTS5 索引庫"""
+    """建立或增量補齊權威紅皮書與動態版本官方指南之 SQLite FTS5 索引庫"""
     import sqlite3
     import fitz
 
@@ -155,15 +296,19 @@ def build_authoritative_pdf_fts() -> str:
             """
         )
 
-        # 收集待索引 PDF 清單 (docs/*.pdf 與 raw_data/pdfs/ 核心紅皮書)
+        # 收集待索引 PDF 清單 (結合原廠核心紅皮書與動態掃描之新版官方手冊，嚴禁載入 docs/*.pdf 非官方文件)
         candidate_files = []
-        docs_dir = config.BASE_DIR / "docs"
-        if docs_dir.exists():
-            candidate_files.extend(sorted(docs_dir.glob("*.pdf")))
+        seen_names = set()
         for pdf_name in _AUTHORITATIVE_PDF_NAMES:
             p = config.RAW_PDF_DIR / pdf_name
-            if p.exists():
+            if p.exists() and p.name not in seen_names:
                 candidate_files.append(p)
+                seen_names.add(p.name)
+
+        for p in _discover_versioned_guide_pdfs():
+            if p.exists() and p.name not in seen_names:
+                candidate_files.append(p)
+                seen_names.add(p.name)
 
         c.execute("SELECT source, file_size FROM indexed_pdfs")
         existing = dict(c.fetchall())
@@ -215,9 +360,9 @@ ensure_authoritative_pdf_fts_db = build_authoritative_pdf_fts
 
 
 def search_authoritative_pdf_fts(
-    query_text: str, expanded_terms: List[str] = None, top_k: int = 15
+    query_text: str, expanded_terms: Optional[List[str]] = None, top_k: int = 15
 ) -> List[Dict[str, Any]]:
-    """依 BM25 與多詞覆蓋率檢索權威紅皮書與實戰白皮書（單一來源最多保留 2 頁）"""
+    """依 BM25、版本匹配加權與多詞覆蓋率檢索權威紅皮書與新版官方指南（單一來源最多保留 2 頁）"""
     import sqlite3
 
     db_path = build_authoritative_pdf_fts()
@@ -225,6 +370,9 @@ def search_authoritative_pdf_fts(
     fts_expr = _format_fts_or_query(tokens, limit=14)
     if not fts_expr:
         return []
+
+    # 解析使用者原始提問中明確指定的版本號（如 9.2.0 或 9.2）
+    requested_versions = re.findall(r'v?(\d+\.\d+(?:\.\d+)?)', (query_text or "").lower())
 
     # 用於計算多概念覆蓋數之關鍵詞集合
     concept_terms = [t.lower() for t in (expanded_terms or []) if len(t.strip()) >= 2]
@@ -243,7 +391,7 @@ def search_authoritative_pdf_fts(
             ORDER BY rank_score
             LIMIT ?
             """,
-            (fts_expr, top_k * 6)
+            (fts_expr, top_k * 8)
         )
         raw_rows = c.fetchall()
         conn.close()
@@ -251,12 +399,22 @@ def search_authoritative_pdf_fts(
         print(f"[警告] 權威 PDF FTS5 檢索異常: {e}")
         return []
 
+    auth_redbook_set = set(_AUTHORITATIVE_PDF_NAMES)
     scored_candidates = []
     for rid, src_name, page_num, doc_text, bm25_score in raw_rows:
         if is_pure_toc_chunk(doc_text):
             continue
         doc_lower = doc_text.lower()
+        src_lower = src_name.lower()
         distinct_hits = sum(1 for term in concept_terms if term in doc_lower)
+
+        # 若使用者明確指定版本號且檔名命中，給予 +3 優先加成；未指定版本號時維持通用紅皮書優先順序
+        if requested_versions:
+            if any(ver in src_lower for ver in requested_versions):
+                distinct_hits += 3
+        elif src_name in auth_redbook_set:
+            distinct_hits += 1
+
         # 結合多概念命中度與 BM25 分數排序（bm25 為負值，越負越相關）
         scored_candidates.append((distinct_hits, -float(bm25_score), rid, src_name, page_num, doc_text))
 
@@ -284,9 +442,85 @@ def search_authoritative_pdf_fts(
     return results
 
 
-def lexical_search_kb(query_text: str, expanded_terms: List[str] = None, top_k: int = 10) -> List[Dict[str, Any]]:
+def _search_version_feature_urls(
+    cursor: Any, requested_versions: List[str], limit: int = 12
+) -> List[Dict[str, Any]]:
+    """透過 B-Tree 索引前綴精準召回指定版本之官方新功能、特性指南與 AI 說明網頁（避免全表掃描）"""
+    if not requested_versions:
+        return []
+
+    prefixes: List[str] = []
+    seen_prefixes = set()
+    for raw_ver in requested_versions:
+        parts = raw_ver.split(".")
+        # 補齊 3 碼版號或沿用原版號
+        ver_str = raw_ver if len(parts) == 3 else f"{raw_ver}.0"
+        ver_compact = "".join(ver_str.split("."))
+        topics = [
+            f"guide-whats-new-in-{ver_compact}",
+            "guide-whats-new",
+            "software-feature-guide",
+            "guide-flashsystemai",
+        ]
+        for prod in ("flashsystem-9x00", "flashsystem-7x00", "flashsystem-5x00", "sanvolumecontroller"):
+            for top in topics:
+                pref = f"https://www.ibm.com/docs/en/{prod}/{ver_str}?topic={top}"
+                if pref not in seen_prefixes:
+                    seen_prefixes.add(pref)
+                    prefixes.append(pref)
+
+    matched_rows: List[tuple] = []
+    seen_ids = set()
+    for pref in prefixes:
+        sql = """
+        SELECT m_url.id, m_doc.string_value, m_src.string_value, m_url.string_value, m_pg.int_value
+        FROM embedding_metadata m_url
+        JOIN embedding_metadata m_doc ON m_url.id = m_doc.id AND m_doc.key = 'chroma:document'
+        LEFT JOIN embedding_metadata m_src ON m_url.id = m_src.id AND m_src.key = 'source'
+        LEFT JOIN embedding_metadata m_pg ON m_url.id = m_pg.id AND m_pg.key = 'page'
+        WHERE m_url.key = 'url'
+          AND m_url.string_value >= ?
+          AND m_url.string_value < ?
+        LIMIT 24
+        """
+        cursor.execute(sql, (pref, pref + "~"))
+        for row in cursor.fetchall():
+            cid = row[0]
+            if cid not in seen_ids:
+                seen_ids.add(cid)
+                matched_rows.append(row)
+
+    results: List[Dict[str, Any]] = []
+    per_source_count: Dict[str, int] = {}
+    for cid, doc_text, src_val, url_val, pg_val in matched_rows:
+        if not doc_text or is_pure_toc_chunk(doc_text):
+            continue
+        norm_source = src_val or url_val or "IBM Storage Virtualize"
+        # 針對 whats-new 核心網頁放寬單頁最多 3 個片段，以保留完整新功能列表
+        cap = 3 if "whats-new" in (url_val or "").lower() else 2
+        if per_source_count.get(norm_source, 0) >= cap:
+            continue
+        per_source_count[norm_source] = per_source_count.get(norm_source, 0) + 1
+        results.append({
+            "id": str(cid),
+            "content": doc_text,
+            "metadata": {
+                "source": norm_source,
+                "page": pg_val or 1,
+                "type": "official_doc",
+                "url": url_val,
+            },
+            "similarity_score": 0.98,
+        })
+        if len(results) >= limit:
+            break
+
+    return results
+
+
+def lexical_search_kb(query_text: str, expanded_terms: Optional[List[str]] = None, top_k: int = 10) -> List[Dict[str, Any]]:
     """
-    透過 SQLite FTS5 BM25 全文關鍵字檢索（移除寫死專題，實施 BM25 排序與單一來源最多 2 筆上限）
+    透過 SQLite FTS5 BM25 全文關鍵字檢索（徹底移除前置白名單覆寫，100% 保留原句詞彙與版本號）
     """
     import sqlite3
 
@@ -296,29 +530,45 @@ def lexical_search_kb(query_text: str, expanded_terms: List[str] = None, top_k: 
     if not db_path.exists():
         return []
 
-    cleaned_tokens = _extract_fts_tokens(query_text, expanded_terms)
-    if not cleaned_tokens:
+    # 分離使用者原句分詞與 LLM 擴展詞，100% 優先保留使用者原句所有詞彙與版本號
+    orig_tokens = _extract_fts_tokens(query_text, None)
+    exp_tokens = _extract_fts_tokens("", expanded_terms)
+    target_tokens: List[str] = list(orig_tokens)
+    for tok in exp_tokens:
+        if tok not in target_tokens:
+            target_tokens.append(tok)
+
+    if not target_tokens:
         return []
 
-    FEATURE_KEYWORDS = {
-        "safeguard", "safeguarded", "snapshot", "policy", "pbr", "pbha", "replication",
-        "partition", "grid", "hyperswap", "quorum", "draid", "volume", "volumegroup",
-        "protection", "upgrade", "applysoftware", "canister", "node", "expansion",
-        "adapter", "fru", "part", "fc", "sas", "nvme", "cmmvc", "managegrid", "mktruststore",
-        "mksnapshotpolicy", "chvolumegroup", "5654", "redp5654", "ndvm", "mobility", "migratevdisk",
-        "movevdisk", "8542", "sg248542", "sg248569", "drp", "journaling", "cycling", "backpressure",
-        "3-site", "orchestrator", "partnership", "bandwidth"
-    }
-
-    feature_tokens = [tok for tok in cleaned_tokens if any(k in tok for k in FEATURE_KEYWORDS)]
-    target_tokens = feature_tokens[:8] if feature_tokens else cleaned_tokens[:8]
-    fts_expr = _format_fts_or_query(target_tokens, limit=8)
+    fts_expr = _format_fts_or_query(target_tokens, limit=12)
     if not fts_expr:
         return []
+
+    q_lower = (query_text or "").lower()
+    requested_versions = re.findall(r'v?(\d+\.\d+(?:\.\d+)?)', q_lower)
+    is_version_feature_query = bool(requested_versions) and any(
+        kw in q_lower
+        for kw in ("新功能", "有什麼新", "有哪些新", "新版", "新增", "whats new", "what's new", "release", "feature", "overview")
+    )
 
     try:
         conn = sqlite3.connect(str(db_path))
         c = conn.cursor()
+
+        results: List[Dict[str, Any]] = []
+        seen_ids = set()
+        per_source_count: Dict[str, int] = {}
+
+        # 若提問明確詢問特定版本新功能/特性，先以 B-Tree 索引召回該版本官方新功能網頁併入前段
+        if is_version_feature_query:
+            ver_web_hits = _search_version_feature_urls(c, requested_versions, limit=min(top_k, 8))
+            for item in ver_web_hits:
+                cid = item["id"]
+                norm_src = item["metadata"]["source"]
+                seen_ids.add(int(cid) if cid.isdigit() else cid)
+                per_source_count[norm_src] = per_source_count.get(norm_src, 0) + 1
+                results.append(item)
 
         sql = """
         WITH matched AS (
@@ -339,10 +589,6 @@ def lexical_search_kb(query_text: str, expanded_terms: List[str] = None, top_k: 
         c.execute(sql, (fts_expr, top_k * 5))
         rows = c.fetchall()
         conn.close()
-
-        results: List[Dict[str, Any]] = []
-        seen_ids = set()
-        per_source_count: Dict[str, int] = {}
 
         for cid, doc_text, src_val, url_val, pg_val, bm25_score in rows:
             if cid in seen_ids or not doc_text or is_pure_toc_chunk(doc_text):
@@ -617,15 +863,15 @@ def query_kb(query_text: str, top_k: int = 60, min_similarity: float = 0.0, expa
         rrf_scores[cid] = 190.0 - r_idx # 僅次於 CMMVC 字典的絕對最高優先級
         chunk_map[cid] = ag_chunk
 
-    # 專屬通道 0.5: 功能生命週期與版本廢除演進直通通道 (Feature Lifecycle & Deprecation Router)
+    # 專屬通道 0.5: 功能生命週期與版本廢除演進直通通道 (僅比對使用者原始提問，避免擴展詞誤觸發)
     lifecycle_file = config.RAW_DATA_DIR / "manual_docs" / "feature_lifecycle_matrix.json"
     if lifecycle_file.exists():
         try:
             with open(lifecycle_file, "r", encoding="utf-8") as lf:
                 lifecycle_data = json.load(lf)
-            q_lower_all = (query_text + " " + " ".join(expanded_terms or [])).lower()
+            q_lower_all = query_text.lower()
             for item in lifecycle_data:
-                # 檢查關鍵字命中
+                # 檢查關鍵字命中（嚴格限定僅命中使用者原始提問，不因 LLM 擴展詞產生關聯而誤觸）
                 if any(kw in q_lower_all for kw in item.get("keywords", [])):
                     cid = f"lifecycle_{item.get('feature_id', 'unknown')}"
                     content = (
@@ -656,8 +902,8 @@ def query_kb(query_text: str, top_k: int = 60, min_similarity: float = 0.0, expa
     # 專屬通道 0.7: 停用硬編碼指令注入，完全交由 ChromaDB 自然語意與 BM25 檢索原廠 PDF/Web 切片
 
 
-    # 專屬通道 0.8: NDVM & Volume Mobility 跨系統/跨 I/O Group 無中斷遷移原廠真理直通軌 (SG248542 p.620 + 9.1.0 Web)
-    q_lower_check = (query_text + " " + " ".join(expanded_terms or [])).lower()
+    # 專屬通道 0.8: NDVM & Volume Mobility 跨系統/跨 I/O Group 無中斷遷移原廠真理直通軌 (僅比對使用者原始提問)
+    q_lower_check = query_text.lower()
     if any(k in q_lower_check for k in ["ndvm", "volume mobility", "non-disruptive volume", "無中斷磁區遷移", "在線提供 i/o", "在線遷移", "moving a volume between i/o groups", "moving volume between i/o groups"]):
         try:
             coll = get_chroma_collection()
@@ -819,21 +1065,25 @@ def query_kb(query_text: str, top_k: int = 60, min_similarity: float = 0.0, expa
         except Exception as e:
             print(f"[警告] 官方表格檢索異常: {e}")
 
-    # 軌道 0.9: 權威紅皮書與實戰白皮書 BM25 FTS5 檢索軌 (Authoritative Redbooks Track)
+    # 軌道 0.9: 權威紅皮書與實戰白皮書 BM25 FTS5 檢索軌 (權重與全量主庫均衡，避免 16 本旁路獨佔版面)
     pdf_chunks = search_authoritative_pdf_fts(
         query_text=query_text, expanded_terms=expanded_terms, top_k=min(15, top_k)
     )
     for rank, item in enumerate(pdf_chunks):
+        if is_pure_toc_chunk(item.get("content", "")):
+            continue
         cid = item["id"]
-        rrf_score = 1.0 / (10.0 + rank + 1)
+        rrf_score = 1.0 / (25.0 + rank + 1)
         rrf_scores[cid] = rrf_scores.get(cid, 0.0) + rrf_score
         chunk_map[cid] = item
 
-    # 軌道 1: SQLite 高效關鍵字倒排檢索軌 (Lexical Search - 精準覆蓋官方 CLI 指令與術語)
+    # 軌道 1: SQLite 高效關鍵字倒排檢索軌 (Lexical Search - 精準覆蓋 227 萬筆主庫官方 CLI 指令與術語)
     lexical_chunks = lexical_search_kb(query_text=query_text, expanded_terms=expanded_terms, top_k=top_k)
     for rank, item in enumerate(lexical_chunks):
+        if is_pure_toc_chunk(item.get("content", "")):
+            continue
         cid = item["id"]
-        rrf_score = 1.0 / (30.0 + rank + 1)
+        rrf_score = 1.0 / (25.0 + rank + 1)
         rrf_scores[cid] = rrf_scores.get(cid, 0.0) + rrf_score
         chunk_map[cid] = item
 
@@ -898,7 +1148,7 @@ def query_kb(query_text: str, top_k: int = 60, min_similarity: float = 0.0, expa
                 elif score > chunk_map[cid]["similarity_score"]:
                     chunk_map[cid]["similarity_score"] = score
 
-    # 依據綜合 RRF 分數降序排序，並實施全域單一來源多樣性上限 (Per-Source Cap <= 2)
+    # 依據綜合 RRF 分數降序排序，執行跨軌去 .pdf 後綴同頁去重與 Top-3 核心專書動態配額
     sorted_candidates = sorted(
         chunk_map.values(),
         key=lambda item: (rrf_scores.get(item["id"], 0.0), item["similarity_score"]),
@@ -907,16 +1157,43 @@ def query_kb(query_text: str, top_k: int = 60, min_similarity: float = 0.0, expa
 
     final_chunks: List[Dict[str, Any]] = []
     source_counts: Dict[str, int] = {}
+    seen_pdf_pages: set = set()
+    top_book_sources: List[str] = []
     exempt_types = {"feature_lifecycle_policy", "error_code_official_definition"}
 
     for item in sorted_candidates:
         meta = item.get("metadata", {})
         item_type = meta.get("type", "")
-        src = meta.get("source", "unknown")
+        src = str(meta.get("source", "unknown"))
+        norm_src = re.sub(r'\.pdf$', '', src, flags=re.IGNORECASE).strip()
+        norm_key = norm_src.lower()
+        is_web_source = norm_key.startswith("web_") or item_type in {"web", "official_doc"} and norm_key.startswith("web_")
+
         if item_type not in exempt_types:
-            if source_counts.get(src, 0) >= 2:
+            # 針對 PDF / 紅皮書實作跨軌道同頁去重，消除 sg248586.pdf 與 sg248586 重複佔位
+            if not is_web_source:
+                try:
+                    page_num = int(meta.get("page", 1) or 1)
+                except (TypeError, ValueError):
+                    page_num = 1
+                page_key = (norm_key, page_num)
+                if page_key in seen_pdf_pages:
+                    continue
+
+                # 前 3 個命中的權威 PDF 專書來源放寬至最多 5 頁，以保全跨頁架構流程完整度
+                if norm_key not in top_book_sources and len(top_book_sources) < 3:
+                    top_book_sources.append(norm_key)
+                max_cap = 5 if norm_key in top_book_sources else 2
+            else:
+                max_cap = 2
+
+            if source_counts.get(norm_key, 0) >= max_cap:
                 continue
-            source_counts[src] = source_counts.get(src, 0) + 1
+
+            if not is_web_source:
+                seen_pdf_pages.add((norm_key, page_num))
+            source_counts[norm_key] = source_counts.get(norm_key, 0) + 1
+
         final_chunks.append(item)
         if len(final_chunks) >= top_k:
             break

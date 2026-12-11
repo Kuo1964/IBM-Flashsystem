@@ -6,13 +6,6 @@
     "chunks_count": 3405,
     "images_count": 0
   },
-  "ibm flash system best pracitical": {
-    "type": "pdf",
-    "filename": "ibm flash system best pracitical.pdf",
-    "hash": "e0d3da5c2a4dfdb574e6203a65f187f332ffa349a2c6ab58cfbad4cf784d64f8",
-    "chunks_count": 2294,
-    "images_count": 0
-  },
   "fs5300_pdfguide": {
     "type": "pdf",
     "filename": "fs5300_pdfguide.pdf",
@@ -314,13 +307,6 @@
     "chunks_count": 179,
     "images_count": 0
   },
-  "FlashSystem900_OOPS_BestPractices_1.12": {
-    "type": "pdf",
-    "filename": "FlashSystem900_OOPS_BestPractices_1.12.pdf",
-    "hash": "08a399bda06ba4ac39490597059fe3f6785cf9df52634c214e35cde1d6ba29cb",
-    "chunks_count": 43,
-    "images_count": 0
-  },
   "redp5466": {
     "type": "pdf",
     "filename": "redp5466.pdf",
@@ -340,13 +326,6 @@
     "filename": "redp5704.pdf",
     "hash": "a3224e903311929ca46525f32300ef9de4d48e51a71a7e28c610f6ed1222b944",
     "chunks_count": 246,
-    "images_count": 0
-  },
-  "UGM16_Hot_Spare_Node_by_Chris_Bulmer": {
-    "type": "pdf",
-    "filename": "UGM16_Hot_Spare_Node_by_Chris_Bulmer.pdf",
-    "hash": "ef00b6ce55cdf699a0aec52411f1e56d3432dacf661dd9fa2e806483e6c13cf9",
-    "chunks_count": 17,
     "images_count": 0
   },
   "sg248467": {
@@ -508,223 +487,993 @@
     "filename": "9.1.2_svc_bkmap_cliguidebk.pdf",
     "hash": "a859830d7f0dab2e4791d022af85b59300ae5adbd1397961bdfd62b0674b81a7",
     "chunks_count": 5018,
-    "images_count": 0
+    "unique_chunks_count": 2007
   },
   "8.7.1_svc_bkmap_cliguidebk": {
     "type": "pdf",
     "filename": "8.7.1_svc_bkmap_cliguidebk.pdf",
     "hash": "89f02175af76bd9ca3cba1986e69ef8d24e9fbab0bedbd7a4f3fb9e6e1f566de",
     "chunks_count": 4757,
-    "images_count": 0
+    "unique_chunks_count": 4211
   },
   "8.7.1_troubleshooting_pdfguide": {
     "type": "pdf",
     "filename": "8.7.1_troubleshooting_pdfguide.pdf",
     "hash": "bb9e2a3a54cc4a217caa6bf523dc44c8917abb116119ce703f83b458ea196894",
     "chunks_count": 424,
-    "images_count": 0
+    "unique_chunks_count": 162
   },
   "9.1.0_concept_pdfguide": {
     "type": "pdf",
     "filename": "9.1.0_concept_pdfguide.pdf",
     "hash": "5a57496a721e4084ec84700020cfe25abbb1109681fedb362d08aa43daea453e",
     "chunks_count": 2698,
-    "images_count": 0
+    "unique_chunks_count": 1838
   },
   "9.1.3_troubleshooting_pdfguide": {
     "type": "pdf",
     "filename": "9.1.3_troubleshooting_pdfguide.pdf",
     "hash": "12af8a7ebc52474ccda59a8707883c4309f3a33530424e9b9b8b5823c82baa90",
     "chunks_count": 392,
-    "images_count": 0
+    "unique_chunks_count": 1
   },
   "9.1.1_concept_pdfguide": {
     "type": "pdf",
     "filename": "9.1.1_concept_pdfguide.pdf",
     "hash": "02fb319cd80f4f4483bbc5d158865a49e35ee1332f9d5de38e22c703f3cc1005",
     "chunks_count": 2659,
-    "images_count": 0
+    "unique_chunks_count": 1525
   },
   "8.7.3_fs9500_pdfguide": {
     "type": "pdf",
     "filename": "8.7.3_fs9500_pdfguide.pdf",
     "hash": "bbf5c2a6891c714542758a91522b0e210c5eef8aeca3d996ab2b770f2319dd88",
     "chunks_count": 1136,
-    "images_count": 0
+    "unique_chunks_count": 1
   },
   "8.7.1_concept_pdfguide": {
     "type": "pdf",
     "filename": "8.7.1_concept_pdfguide.pdf",
     "hash": "7d04d0407dfca138539c0141710c4cda782eea349192e32f11db0fb891173ca4",
     "chunks_count": 2661,
-    "images_count": 0
+    "unique_chunks_count": 2409
   },
   "9.1.0_troubleshooting_pdfguide": {
     "type": "pdf",
     "filename": "9.1.0_troubleshooting_pdfguide.pdf",
     "hash": "de861f5cf6c19c8afc020c49aece1e8bd35ce97cc0711d778af4dd90a9db06a2",
     "chunks_count": 410,
-    "images_count": 0
+    "unique_chunks_count": 55
   },
   "8.7.1_fs9200_pdfguide": {
     "type": "pdf",
     "filename": "8.7.1_fs9200_pdfguide.pdf",
     "hash": "84ec39fa13673fff95283ae5b3e96a3fc567d5021c5244b986ba4405d1daa52b",
     "chunks_count": 1090,
-    "images_count": 0
+    "unique_chunks_count": 853
   },
   "9.1.3_svc_bkmap_cliguidebk": {
     "type": "pdf",
     "filename": "9.1.3_svc_bkmap_cliguidebk.pdf",
     "hash": "15a524382048b09b536e123ff6f873f165feab1e2a75b171623e017cc885bc87",
     "chunks_count": 5081,
-    "images_count": 0
+    "unique_chunks_count": 1
   },
   "8.7.3_fs9200_pdfguide": {
     "type": "pdf",
     "filename": "8.7.3_fs9200_pdfguide.pdf",
     "hash": "c61b2404d437b93670c3fe6640187a5c66f807beb174766ccbb88525a6a57266",
     "chunks_count": 1090,
-    "images_count": 0
+    "unique_chunks_count": 1
   },
   "8.7.1_fs9500_pdfguide": {
     "type": "pdf",
     "filename": "8.7.1_fs9500_pdfguide.pdf",
     "hash": "d8fa6996975e137be875ae631013ba58c17fd1287d961d0b943eea9ac4a7c096",
     "chunks_count": 1136,
-    "images_count": 0
+    "unique_chunks_count": 850
   },
   "9.1.1_troubleshooting_pdfguide": {
     "type": "pdf",
     "filename": "9.1.1_troubleshooting_pdfguide.pdf",
     "hash": "d2e4c25288bd68abbea69c67cad6c45d79c9b1fea38c8da3dd9774f10d5f69a7",
     "chunks_count": 393,
-    "images_count": 0
+    "unique_chunks_count": 4
   },
   "9.1.2_concept_pdfguide": {
     "type": "pdf",
     "filename": "9.1.2_concept_pdfguide.pdf",
     "hash": "318ab29b225bce32b975cbd3f36bc1e314d6983cefc34ac284b631268a4cef60",
     "chunks_count": 2674,
-    "images_count": 0
+    "unique_chunks_count": 1509
   },
   "9.1.1_fs9200_pdfguide": {
     "type": "pdf",
     "filename": "9.1.1_fs9200_pdfguide.pdf",
     "hash": "8a3ca2195257186e181975a5d2c8ef985eaa12b5b0139d9acd2e041d1b2950f8",
     "chunks_count": 1098,
-    "images_count": 0
+    "unique_chunks_count": 678
   },
   "9.1.0_fs9200_pdfguide": {
     "type": "pdf",
     "filename": "9.1.0_fs9200_pdfguide.pdf",
     "hash": "db1283dd0081ebc40c87e0307111416231d3517fab4522f6312468a3d66255a3",
     "chunks_count": 1089,
-    "images_count": 0
+    "unique_chunks_count": 7
   },
   "9.1.2_fs9500_pdfguide": {
     "type": "pdf",
     "filename": "9.1.2_fs9500_pdfguide.pdf",
     "hash": "0f972af561298e4ce74ee9395cd0e49ccc2ec32bddf8a9eaa310911c59fbbaa7",
     "chunks_count": 1139,
-    "images_count": 0
+    "unique_chunks_count": 449
   },
   "9.1.1_fs9500_pdfguide": {
     "type": "pdf",
     "filename": "9.1.1_fs9500_pdfguide.pdf",
     "hash": "d1be1573dac3a821bac5e97b9e32922c7dac11b7ca911f0289d5fc8a59cb7d3b",
     "chunks_count": 1143,
-    "images_count": 0
+    "unique_chunks_count": 742
   },
   "9.1.1_svc_bkmap_cliguidebk": {
     "type": "pdf",
     "filename": "9.1.1_svc_bkmap_cliguidebk.pdf",
     "hash": "88facfd8a2e99e68dd3a6b44ba299ed31b95b0bbfa589d939e49ed3593735aa4",
     "chunks_count": 4949,
-    "images_count": 0
+    "unique_chunks_count": 3056
   },
   "9.1.0_fs9500_pdfguide": {
     "type": "pdf",
     "filename": "9.1.0_fs9500_pdfguide.pdf",
     "hash": "503e9eac6a67eeb4e559d6a731ad89a443f09ce3c23b534d50eebdcc162a0640",
     "chunks_count": 1134,
-    "images_count": 0
+    "unique_chunks_count": 42
   },
   "9.1.2_fs9200_pdfguide": {
     "type": "pdf",
     "filename": "9.1.2_fs9200_pdfguide.pdf",
     "hash": "d4ff58a0b52f92f84412d3b3c4cc0e06204a7155d5e37f8e17a2d6cc3ed6a3c9",
     "chunks_count": 1100,
-    "images_count": 0
+    "unique_chunks_count": 515
   },
   "9.1.2_troubleshooting_pdfguide": {
     "type": "pdf",
     "filename": "9.1.2_troubleshooting_pdfguide.pdf",
     "hash": "e6a0d0bf0febda41828b34fa873afe5ad568ea20868a1df57d999606b9377b61",
     "chunks_count": 392,
-    "images_count": 0
+    "unique_chunks_count": 1
   },
   "9.1.3_SVC_concept_pdfguide": {
     "type": "pdf",
     "filename": "9.1.3_SVC_concept_pdfguide.pdf",
     "hash": "95d96751b42a5b6aebe099fc75d36977dd944a6a50a8de46363513d5cd16b0b3",
     "chunks_count": 2802,
-    "images_count": 0
+    "unique_chunks_count": 314
   },
   "8.7.3_concept_pdfguide": {
     "type": "pdf",
     "filename": "8.7.3_concept_pdfguide.pdf",
     "hash": "7147ec1b2e0f471bbd644a3c57290af5d59f9e0a9ed12a796c56d48e4164c621",
     "chunks_count": 2727,
-    "images_count": 0
+    "unique_chunks_count": 1678
   },
   "9.1.3_concept_pdfguide": {
     "type": "pdf",
     "filename": "9.1.3_concept_pdfguide.pdf",
     "hash": "6e5c893140d4891a2b5b33fb6e165050f758fdd07ec9f8aa6a01e0589cbabfc3",
     "chunks_count": 2790,
-    "images_count": 0
+    "unique_chunks_count": 241
   },
   "sg248549": {
     "type": "pdf",
     "filename": "sg248549.pdf",
     "hash": "1562bc72749b04745f69e135ad19c8edcd6255f9a8d02f059aa24630a67d249e",
     "chunks_count": 1015,
-    "images_count": 0
+    "unique_chunks_count": 1007
   },
   "8.7.3_svc_bkmap_cliguidebk": {
     "type": "pdf",
     "filename": "8.7.3_svc_bkmap_cliguidebk.pdf",
     "hash": "77bba5232bd9321527ddb76d3205a19d00f7a653c7b2fcb73dfe8bad507b2832",
     "chunks_count": 4868,
-    "images_count": 0
+    "unique_chunks_count": 2099
   },
   "9.1.0_svc_bkmap_cliguidebk": {
     "type": "pdf",
     "filename": "9.1.0_svc_bkmap_cliguidebk.pdf",
     "hash": "2fe502a88e9b126c2f2c33c44b95f37dcf2d5c4ae740a6c96044dca208fa1338",
     "chunks_count": 4905,
-    "images_count": 0
+    "unique_chunks_count": 3463
   },
   "9.1.2_fs9600_pdfguide": {
     "type": "pdf",
     "filename": "9.1.2_fs9600_pdfguide.pdf",
     "hash": "3418a7c422fa88a374acf5d555197f7d67e647b6deaf9507c93c55d6a4114d3a",
     "chunks_count": 409,
-    "images_count": 0
+    "unique_chunks_count": 186
   },
   "9.1.3_fs9600_pdfguide": {
     "type": "pdf",
     "filename": "9.1.3_fs9600_pdfguide.pdf",
     "hash": "66a95de3c030c59ac83c57c515d8a21434004d3ef5c240ebd0cfe0768846c302",
     "chunks_count": 418,
-    "images_count": 0
+    "unique_chunks_count": 1
   },
   "8.7.3_troubleshooting_pdfguide": {
     "type": "pdf",
     "filename": "8.7.3_troubleshooting_pdfguide.pdf",
     "hash": "57304d56461703c77e76b1ca8380cc6970fe133bf4b4f5dff55da316a6804a57",
     "chunks_count": 420,
-    "images_count": 0
+    "unique_chunks_count": 104
+  },
+  "SSDQWR_9.2.0_concept_pdfguide": {
+    "type": "pdf",
+    "filename": "SSDQWR_9.2.0_concept_pdfguide.pdf",
+    "hash": "dc38de6356d43708ba59a9e9cbd23bb9527e861db79267d6dc1c66fc1312d9cb",
+    "chunks_count": 2907,
+    "unique_chunks_count": 1831
+  },
+  "SSDQWR_9.2.0_fs7200_pdfguide": {
+    "type": "pdf",
+    "filename": "SSDQWR_9.2.0_fs7200_pdfguide.pdf",
+    "hash": "328cc01eb6448fc8689beab99d4849b2b16f59230361a876cd960c22dd2fb6e5",
+    "chunks_count": 840,
+    "unique_chunks_count": 355
+  },
+  "SSDQWR_9.2.0_fs7300_pdfguide": {
+    "type": "pdf",
+    "filename": "SSDQWR_9.2.0_fs7300_pdfguide.pdf",
+    "hash": "2690daf77e365c592d784a0c5560843a101e6e381acf66f4b618f0d576859896",
+    "chunks_count": 846,
+    "unique_chunks_count": 52
+  },
+  "SSDQWR_9.2.0_fs7600_pdfguide": {
+    "type": "pdf",
+    "filename": "SSDQWR_9.2.0_fs7600_pdfguide.pdf",
+    "hash": "f1ba4f675ab9d8094afe42f2e15f611fce27fd7aa509d69f75b81d15ef607915",
+    "chunks_count": 433,
+    "unique_chunks_count": 283
+  },
+  "SSDQWR_9.2.0_svc_bkmap_cliguidebk": {
+    "type": "pdf",
+    "filename": "SSDQWR_9.2.0_svc_bkmap_cliguidebk.pdf",
+    "hash": "aca5bd94d2e62e56cb4ce054b7e9a2f140fc3cdab049627beb3380f9a16d8072",
+    "chunks_count": 5274,
+    "unique_chunks_count": 3331
+  },
+  "SSDQWR_9.2.0_troubleshooting_pdfguide": {
+    "type": "pdf",
+    "filename": "SSDQWR_9.2.0_troubleshooting_pdfguide.pdf",
+    "hash": "32ce2ecb9e0c8c146a27fed59ca4b08d4fdc5ac11a52c3fb33fa235f69e71032",
+    "chunks_count": 394,
+    "unique_chunks_count": 206
+  },
+  "SSF747R_9.2.0_concept_pdfguide": {
+    "type": "pdf",
+    "filename": "SSF747R_9.2.0_concept_pdfguide.pdf",
+    "hash": "0afd725ffaf3141329cf3a14761244ca7e8a79ee59f1811a275443b715361a16",
+    "chunks_count": 2907,
+    "unique_chunks_count": 1
+  },
+  "SSF747R_9.2.0_fs9200_pdfguide": {
+    "type": "pdf",
+    "filename": "SSF747R_9.2.0_fs9200_pdfguide.pdf",
+    "hash": "afef551a42f6b21025720081644836eb4d10d2b84529014c53d3c04c7fb100a4",
+    "chunks_count": 1111,
+    "unique_chunks_count": 69
+  },
+  "SSF747R_9.2.0_fs9500_pdfguide": {
+    "type": "pdf",
+    "filename": "SSF747R_9.2.0_fs9500_pdfguide.pdf",
+    "hash": "e35cd0bcac066afa0b8ee2478467ed64f8c59153e9cf690439b84dc5a7128cda",
+    "chunks_count": 1154,
+    "unique_chunks_count": 68
+  },
+  "SSF747R_9.2.0_fs9600_pdfguide": {
+    "type": "pdf",
+    "filename": "SSF747R_9.2.0_fs9600_pdfguide.pdf",
+    "hash": "ad2b9cd2158690832f0be0a99ec61ec99dd7a4b8a19608bc1857ba6b358267d9",
+    "chunks_count": 432,
+    "unique_chunks_count": 121
+  },
+  "SSF747R_9.2.0_svc_bkmap_cliguidebk": {
+    "type": "pdf",
+    "filename": "SSF747R_9.2.0_svc_bkmap_cliguidebk.pdf",
+    "hash": "e43b5c1e3c4591c314bae754b0155a57334c54d83a3f77b01f8b0dae55e50246",
+    "chunks_count": 5274,
+    "unique_chunks_count": 1
+  },
+  "SSF747R_9.2.0_troubleshooting_pdfguide": {
+    "type": "pdf",
+    "filename": "SSF747R_9.2.0_troubleshooting_pdfguide.pdf",
+    "hash": "3ced2f02984554bf5cdc45ed8b9650af1f2d90b7c4ac31ddc7a466a956a53e9a",
+    "chunks_count": 394,
+    "unique_chunks_count": 1
+  },
+  "SSGDKBF_9.2.0_concept_pdfguide": {
+    "type": "pdf",
+    "filename": "SSGDKBF_9.2.0_concept_pdfguide.pdf",
+    "hash": "2c8906649ea80367c63d841f18de55de1d93bff155f105370422dc0ad93be836",
+    "chunks_count": 2907,
+    "unique_chunks_count": 1
+  },
+  "SSGDKBF_9.2.0_fs5200_pdfguide": {
+    "type": "pdf",
+    "filename": "SSGDKBF_9.2.0_fs5200_pdfguide.pdf",
+    "hash": "72df1702bb91198f59f1280736651efacca966f30b8c81277a16b451c259ad98",
+    "chunks_count": 815,
+    "unique_chunks_count": 156
+  },
+  "SSGDKBF_9.2.0_fs5300_pdfguide": {
+    "type": "pdf",
+    "filename": "SSGDKBF_9.2.0_fs5300_pdfguide.pdf",
+    "hash": "ad5e8e0e53112dfd77e2c83379d885dd242d588af2a70e3fa9cdb5df54ec493d",
+    "chunks_count": 797,
+    "unique_chunks_count": 394
+  },
+  "SSGDKBF_9.2.0_fs5600_pdfguide": {
+    "type": "pdf",
+    "filename": "SSGDKBF_9.2.0_fs5600_pdfguide.pdf",
+    "hash": "069da06385d7b9bf5d5e85a17b7d8e3b9c92a6bfa860d101cc5a2aa5c6522efb",
+    "chunks_count": 791,
+    "unique_chunks_count": 520
+  },
+  "SSGDKBF_9.2.0_svc_bkmap_cliguidebk": {
+    "type": "pdf",
+    "filename": "SSGDKBF_9.2.0_svc_bkmap_cliguidebk.pdf",
+    "hash": "d1f72ef8dc4a56dcd5bc13a5815a3dd4be9721a5990b748a33bb552da7706bcc",
+    "chunks_count": 5274,
+    "unique_chunks_count": 1
+  },
+  "SSGDKBF_9.2.0_troubleshooting_pdfguide": {
+    "type": "pdf",
+    "filename": "SSGDKBF_9.2.0_troubleshooting_pdfguide.pdf",
+    "hash": "a387c7fce6b5993304ebf70c67e17ef528a97a35c56d9d4a31785dbf4cba3203",
+    "chunks_count": 394,
+    "unique_chunks_count": 1
+  },
+  "ST3FR7_9.1.2_concept_pdfguide": {
+    "type": "pdf",
+    "filename": "ST3FR7_9.1.2_concept_pdfguide.pdf",
+    "hash": "77d6e09b3fd3269577a745600603dfe0545c8d245ef516835ad50252e40ad413",
+    "chunks_count": 2769,
+    "unique_chunks_count": 894
+  },
+  "ST3FR7_9.1.2_fs7200_pdfguide": {
+    "type": "pdf",
+    "filename": "ST3FR7_9.1.2_fs7200_pdfguide.pdf",
+    "hash": "0f469fe12dc6c75c2f563b7df84e73c3127899f5f1ce941a54fa4943def185ee",
+    "chunks_count": 831,
+    "unique_chunks_count": 18
+  },
+  "ST3FR7_9.1.2_fs7300_pdfguide": {
+    "type": "pdf",
+    "filename": "ST3FR7_9.1.2_fs7300_pdfguide.pdf",
+    "hash": "128ca131b8ca0e680fc36f9e45ee99b469de9021cd720028c27c644d2dd0f644",
+    "chunks_count": 837,
+    "unique_chunks_count": 320
+  },
+  "ST3FR7_9.1.2_fs7600_pdfguide": {
+    "type": "pdf",
+    "filename": "ST3FR7_9.1.2_fs7600_pdfguide.pdf",
+    "hash": "2864e4dfdc1359142831d0d81b462b94a63f0b6fd2e6d24fab0b3adce243809d",
+    "chunks_count": 411,
+    "unique_chunks_count": 232
+  },
+  "ST3FR7_9.1.2_svc_bkmap_cliguidebk": {
+    "type": "pdf",
+    "filename": "ST3FR7_9.1.2_svc_bkmap_cliguidebk.pdf",
+    "hash": "9ea787b65364960a321b9c44b3b3c827891a5acfe3008d74cc6a3af24e48c2af",
+    "chunks_count": 5048,
+    "unique_chunks_count": 2564
+  },
+  "ST3FR7_9.1.2_troubleshooting_pdfguide": {
+    "type": "pdf",
+    "filename": "ST3FR7_9.1.2_troubleshooting_pdfguide.pdf",
+    "hash": "a4142c85092e6becf3f65217ee9bedff39559c5958e6d8332b6d416e49c74109",
+    "chunks_count": 394,
+    "unique_chunks_count": 13
+  },
+  "ST3FR7_9.1.3_concept_pdfguide": {
+    "type": "pdf",
+    "filename": "ST3FR7_9.1.3_concept_pdfguide.pdf",
+    "hash": "014ae2f7fa9da5a7e2ac55d0f4e1e89e87e53b79ff48f38bcdddbadf6e8776b8",
+    "chunks_count": 2802,
+    "unique_chunks_count": 1
+  },
+  "ST3FR7_9.1.3_fs7200_pdfguide": {
+    "type": "pdf",
+    "filename": "ST3FR7_9.1.3_fs7200_pdfguide.pdf",
+    "hash": "19114d899063b64a2bf6122ad9c5817e19a9ef76cc09490ae4eab0d1ad22429b",
+    "chunks_count": 834,
+    "unique_chunks_count": 1
+  },
+  "ST3FR7_9.1.3_fs7300_pdfguide": {
+    "type": "pdf",
+    "filename": "ST3FR7_9.1.3_fs7300_pdfguide.pdf",
+    "hash": "6de1c07750a09cf98e26e3d6ab4907120da8bcc3a00efa8354fc798e44c89a74",
+    "chunks_count": 842,
+    "unique_chunks_count": 1
+  },
+  "ST3FR7_9.1.3_fs7600_pdfguide": {
+    "type": "pdf",
+    "filename": "ST3FR7_9.1.3_fs7600_pdfguide.pdf",
+    "hash": "7505c65733e8854db6e02d4a703da6c95405e66c31824fcc2cc5cc2bf4656afc",
+    "chunks_count": 421,
+    "unique_chunks_count": 38
+  },
+  "ST3FR7_9.1.3_svc_bkmap_cliguidebk": {
+    "type": "pdf",
+    "filename": "ST3FR7_9.1.3_svc_bkmap_cliguidebk.pdf",
+    "hash": "7655dad07a1e467847b8ddc56673115eefa565a40b0a552ffae0a0143bedf0ee",
+    "chunks_count": 5081,
+    "unique_chunks_count": 92
+  },
+  "ST3FR7_9.1.3_troubleshooting_pdfguide": {
+    "type": "pdf",
+    "filename": "ST3FR7_9.1.3_troubleshooting_pdfguide.pdf",
+    "hash": "cba03f7fa652725662d9564b603227fe9a501a1697a3b83ac1adb90d14bedbf7",
+    "chunks_count": 394,
+    "unique_chunks_count": 1
+  },
+  "STHGUJ_8.4.0_fs5200_install_poster": {
+    "type": "pdf",
+    "filename": "STHGUJ_8.4.0_fs5200_install_poster.pdf",
+    "hash": "0fff8e9d918ba99b3af7901287274321fa6e0844478535ca4d08dbf882bc5d03",
+    "chunks_count": 3,
+    "unique_chunks_count": 3
+  },
+  "STHGUJ_8.4.0_gsg_5u_expansion_enclosure": {
+    "type": "pdf",
+    "filename": "STHGUJ_8.4.0_gsg_5u_expansion_enclosure.pdf",
+    "hash": "e8343986e67b969a84b5332d03ce822d381ef4a8efde3357cafb78940bb81912",
+    "chunks_count": 145,
+    "unique_chunks_count": 145
+  },
+  "STHGUJ_8.4.0_gsg_fs5000": {
+    "type": "pdf",
+    "filename": "STHGUJ_8.4.0_gsg_fs5000.pdf",
+    "hash": "613a98296dc74a9b4394ce2af1df818ffe1be48b3016da37e1942aef5e9f0433",
+    "chunks_count": 83,
+    "unique_chunks_count": 83
+  },
+  "STHGUJ_8.4.0_gsg_fs5100_v5100": {
+    "type": "pdf",
+    "filename": "STHGUJ_8.4.0_gsg_fs5100_v5100.pdf",
+    "hash": "8c15991325ca264e1037ec8aa0c2b36e7c6c1c1d83abfcbb5e1029c2361d3a46",
+    "chunks_count": 64,
+    "unique_chunks_count": 60
+  },
+  "STHGUJ_8.4.0_gsg_fs5200": {
+    "type": "pdf",
+    "filename": "STHGUJ_8.4.0_gsg_fs5200.pdf",
+    "hash": "39c129c76e8bf519a8adcf1edb7f9048891745cf9830b29d674644a00cb5b81c",
+    "chunks_count": 71,
+    "unique_chunks_count": 68
+  },
+  "STHGUJ_8.4.0_gsg_v5000e": {
+    "type": "pdf",
+    "filename": "STHGUJ_8.4.0_gsg_v5000e.pdf",
+    "hash": "42ee2f7c3c464af8ee25bc3084717934c4f974192ffa3ffad9edbd66226954aa",
+    "chunks_count": 81,
+    "unique_chunks_count": 37
+  },
+  "STHGUJ_8.4.0_svc_bkmap_cliguidebk": {
+    "type": "pdf",
+    "filename": "STHGUJ_8.4.0_svc_bkmap_cliguidebk.pdf",
+    "hash": "a597d0d842a28256c2c1ebd145cecd7d6664963de7534759be703c70a4a7c228",
+    "chunks_count": 9926,
+    "unique_chunks_count": 8130
+  },
+  "STHGUJ_9.1.1_concept_pdfguide": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.1_concept_pdfguide.pdf",
+    "hash": "0252eacd61de8ddfd65e3a845a424929f8efef1a42d9c9146c8c3a1ba9d733c8",
+    "chunks_count": 2659,
+    "unique_chunks_count": 1033
+  },
+  "STHGUJ_9.1.1_fs5200_pdfguide": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.1_fs5200_pdfguide.pdf",
+    "hash": "a76371f409937cd0cf0ca64d7abb96e67de97f9cc978c213cae9591b760d1da5",
+    "chunks_count": 807,
+    "unique_chunks_count": 344
+  },
+  "STHGUJ_9.1.1_fs5300_pdfguide": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.1_fs5300_pdfguide.pdf",
+    "hash": "ca7f8d8e9d2808cad53bea0948ee49e667700ac5be6e83bfef69a15e6063198f",
+    "chunks_count": 786,
+    "unique_chunks_count": 27
+  },
+  "STHGUJ_9.1.1_svc_bkmap_cliguidebk": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.1_svc_bkmap_cliguidebk.pdf",
+    "hash": "8dbacffe09e6a8c1502a6c84dff874f9af095b751d6e036b2eb119882aa07b8f",
+    "chunks_count": 4944,
+    "unique_chunks_count": 1801
+  },
+  "STHGUJ_9.1.1_troubleshooting_pdfguide": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.1_troubleshooting_pdfguide.pdf",
+    "hash": "1232d83cb58296d848f1dd1fb0a7fb5851033b13e38330e9964fab118cf90b00",
+    "chunks_count": 393,
+    "unique_chunks_count": 1
+  },
+  "STHGUJ_9.1.2_concept_pdfguide": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.2_concept_pdfguide.pdf",
+    "hash": "127eb3cc94158a099f2e9a14c906aee72676a2424c6fc94b68afe00e32f263b8",
+    "chunks_count": 2769,
+    "unique_chunks_count": 1
+  },
+  "STHGUJ_9.1.2_fs5200_pdfguide": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.2_fs5200_pdfguide.pdf",
+    "hash": "cc4b8d399043f7741e1d76bacfd857ab308731c8e4d07ce3516e0c04c537862c",
+    "chunks_count": 806,
+    "unique_chunks_count": 73
+  },
+  "STHGUJ_9.1.2_fs5300_pdfguide": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.2_fs5300_pdfguide.pdf",
+    "hash": "e13e972a3efbad896fa54161a7e1d8e36ce457037fbc77c726a17988e456a029",
+    "chunks_count": 785,
+    "unique_chunks_count": 70
+  },
+  "STHGUJ_9.1.2_fs5600_pdfguide": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.2_fs5600_pdfguide.pdf",
+    "hash": "6c0b7aed446c52597f8c2b08695ff2783218095a8d7e51ba8699cfb79e35198d",
+    "chunks_count": 773,
+    "unique_chunks_count": 28
+  },
+  "STHGUJ_9.1.2_svc_bkmap_cliguidebk": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.2_svc_bkmap_cliguidebk.pdf",
+    "hash": "0228f32a1c5127bb4c2e15ee04dcb0c47c6d38fac7ae4345d8d3e8c4d862325f",
+    "chunks_count": 5048,
+    "unique_chunks_count": 1
+  },
+  "STHGUJ_9.1.2_troubleshooting_pdfguide": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.2_troubleshooting_pdfguide.pdf",
+    "hash": "701f6e99429ccd32b4a663284255195ecebae2b5d9ee2da0cdc92f0e0aafd237",
+    "chunks_count": 394,
+    "unique_chunks_count": 1
+  },
+  "STHGUJ_9.1.3_concept_pdfguide": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.3_concept_pdfguide.pdf",
+    "hash": "83e5ce7dc2d6269736986bae6bcd5d87ff979a0f964a82ec4d04bafbf335e709",
+    "chunks_count": 2802,
+    "unique_chunks_count": 1
+  },
+  "STHGUJ_9.1.3_fs5200_pdfguide": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.3_fs5200_pdfguide.pdf",
+    "hash": "c34d19b6b75a948efa6f886c252776c3ebce2dcde206ff5bdb25d58e7d2ee189",
+    "chunks_count": 811,
+    "unique_chunks_count": 4
+  },
+  "STHGUJ_9.1.3_fs5300_pdfguide": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.3_fs5300_pdfguide.pdf",
+    "hash": "973da40547952723766ed6ff0455ef3f349a50b7dc6af5d9a51ab811da98f2f7",
+    "chunks_count": 790,
+    "unique_chunks_count": 281
+  },
+  "STHGUJ_9.1.3_fs5600_pdfguide": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.3_fs5600_pdfguide.pdf",
+    "hash": "5a74f5eddde0d90e9d05d1a5a6fa5697c8608df41d5d9856539a3eaaf6a1d428",
+    "chunks_count": 775,
+    "unique_chunks_count": 30
+  },
+  "STHGUJ_9.1.3_svc_bkmap_cliguidebk": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.3_svc_bkmap_cliguidebk.pdf",
+    "hash": "183d1ab447febaa493434cef6b4cd4bff49661b301ddbba77eca6a4189c544d1",
+    "chunks_count": 5081,
+    "unique_chunks_count": 1
+  },
+  "STHGUJ_9.1.3_troubleshooting_pdfguide": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.3_troubleshooting_pdfguide.pdf",
+    "hash": "6426e9c0b5d4dcd1218f6c962965052259cd4dd75000a5984850b2d59eecde72",
+    "chunks_count": 394,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_8.5.x_gsg_5u_expansion_enclosure": {
+    "type": "pdf",
+    "filename": "STPVGU_8.5.x_gsg_5u_expansion_enclosure.pdf",
+    "hash": "379ab413a6ef0e156afd2edd7d465e86075ce162db5944cff8c5ea7c9ea4d6ec",
+    "chunks_count": 148,
+    "unique_chunks_count": 134
+  },
+  "STPVGU_8.5.x_gsg_svc_model_sv2": {
+    "type": "pdf",
+    "filename": "STPVGU_8.5.x_gsg_svc_model_sv2.pdf",
+    "hash": "e9b4cf8e102e635b0bfa1326abc1d3da47b969320e69adf82a5b329dc0f05e03",
+    "chunks_count": 74,
+    "unique_chunks_count": 60
+  },
+  "STPVGU_8.5.x_gsg_svc_model_sv3": {
+    "type": "pdf",
+    "filename": "STPVGU_8.5.x_gsg_svc_model_sv3.pdf",
+    "hash": "695dbd1d69990005891047fc205d7635aa98b2a7c59e1c6dd5cec349fe5e1731",
+    "chunks_count": 64,
+    "unique_chunks_count": 50
+  },
+  "STPVGU_8.5.x_svc_bkmap_cliguidebk": {
+    "type": "pdf",
+    "filename": "STPVGU_8.5.x_svc_bkmap_cliguidebk.pdf",
+    "hash": "386c3734cc98cb131738691ea1cee2c71e2ca18378ec5d385cf168ebe56d1a27",
+    "chunks_count": 10039,
+    "unique_chunks_count": 6904
+  },
+  "STPVGU_8.7.x_concept_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_8.7.x_concept_pdfguide.pdf",
+    "hash": "7b22820b2b94c183e37c244aaa68070d14d2fa6dec9e7925e387746ba9efca2b",
+    "chunks_count": 3102,
+    "unique_chunks_count": 2165
+  },
+  "STPVGU_8.7.x_sv2_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_8.7.x_sv2_pdfguide.pdf",
+    "hash": "ec69e975c9675238eafae2f2c163c54fa5ed13bbe0daa48981b54bd7c372c2c5",
+    "chunks_count": 487,
+    "unique_chunks_count": 399
+  },
+  "STPVGU_8.7.x_sv3_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_8.7.x_sv3_pdfguide.pdf",
+    "hash": "93cb2f80459b5d405a0e6c2e9ec97a5423a08c967a6845d9c2ee5946a724683c",
+    "chunks_count": 561,
+    "unique_chunks_count": 457
+  },
+  "STPVGU_8.7.x_svc_bkmap_cliguidebk": {
+    "type": "pdf",
+    "filename": "STPVGU_8.7.x_svc_bkmap_cliguidebk.pdf",
+    "hash": "8bfce774c37d465b77a6dc5e673aa46589b8b219fd2ef39567ef76925bbcd0d5",
+    "chunks_count": 4896,
+    "unique_chunks_count": 3290
+  },
+  "STPVGU_8.7.x_troubleshooting_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_8.7.x_troubleshooting_pdfguide.pdf",
+    "hash": "f33efd1921cc2b4fcbc1ecf724f22539eb1ef2525bb48caef68b709eaa328357",
+    "chunks_count": 436,
+    "unique_chunks_count": 139
+  },
+  "STPVGU_9.1.0_concept_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.0_concept_pdfguide.pdf",
+    "hash": "5c94bfb29a6dfea0f1ac3b3c5de43a6288360eed22274d93ca5d116b11ea06f1",
+    "chunks_count": 2701,
+    "unique_chunks_count": 995
+  },
+  "STPVGU_9.1.0_sv2_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.0_sv2_pdfguide.pdf",
+    "hash": "8fe3a8d019caf30b823631da2a3e84b1ae4bfc82eebd37c8fc958e1c3954771e",
+    "chunks_count": 491,
+    "unique_chunks_count": 278
+  },
+  "STPVGU_9.1.0_sv3_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.0_sv3_pdfguide.pdf",
+    "hash": "f984823fdc4c6f89381c2da783a0f8d0dd749255891572367014da4a58d07ce0",
+    "chunks_count": 568,
+    "unique_chunks_count": 373
+  },
+  "STPVGU_9.1.0_svc_bkmap_cliguidebk": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.0_svc_bkmap_cliguidebk.pdf",
+    "hash": "5705514fe043b2954e9ac5be8d26eb9a6a314510ebd6315c87aca9e663041f8a",
+    "chunks_count": 4908,
+    "unique_chunks_count": 2088
+  },
+  "STPVGU_9.1.0_troubleshooting_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.0_troubleshooting_pdfguide.pdf",
+    "hash": "761c5e4171b42f88d89459a3d7401656fef227c7ac450e74259a5894bce97c92",
+    "chunks_count": 398,
+    "unique_chunks_count": 17
+  },
+  "STPVGU_9.1.1_concept_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.1_concept_pdfguide.pdf",
+    "hash": "f0e3ba3bffd72a33db8fa7db2a90f829c0d9a9f2710aa3a88ae156eb97b378df",
+    "chunks_count": 2659,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_9.1.1_sv3_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.1_sv3_pdfguide.pdf",
+    "hash": "c2b700a436c8bf45ca7f18b81b6677dd5a796b35d4548db84207ff0cee139b10",
+    "chunks_count": 568,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_9.1.1_svc_bkmap_cliguidebk": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.1_svc_bkmap_cliguidebk.pdf",
+    "hash": "82894658b0eda66fd126d00f2a2db80dc6ff862ea6eb9b4c7c0514db3fa1c470",
+    "chunks_count": 4944,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_9.1.1_troubleshooting_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.1_troubleshooting_pdfguide.pdf",
+    "hash": "7189efd0e655fb45bb9c4a59dbe70cd249b6a276565466e60b255548a210fa9d",
+    "chunks_count": 395,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_9.1.2_concept_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.2_concept_pdfguide.pdf",
+    "hash": "d18e25c8c3f2b7bfb9a4ed198c9f7c58e673baae1a7efff068d42d06dc4c2cad",
+    "chunks_count": 2769,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_9.1.2_sv3_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.2_sv3_pdfguide.pdf",
+    "hash": "9eb0441af8d9c45080ab6c7cc2c62c558fb55b1ac31dbe4980beb00ba54e477a",
+    "chunks_count": 568,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_9.1.2_svc_bkmap_cliguidebk": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.2_svc_bkmap_cliguidebk.pdf",
+    "hash": "5f3998ce0af47f0f26116e85cf9cc5bed59b7ab880b94b608c5f46fee14072e8",
+    "chunks_count": 5048,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_9.1.2_troubleshooting_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.2_troubleshooting_pdfguide.pdf",
+    "hash": "955c8a4005e7eae88a7d7515e977ba5f5c8500b1e07f206b939510f36df4dc06",
+    "chunks_count": 394,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_9.1.3_sv3_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.3_sv3_pdfguide.pdf",
+    "hash": "4d7cbe90610fbdb361d4cf7618d63b3b469b2c1d1446ed6b6cca450fbc342977",
+    "chunks_count": 568,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_9.1.3_svc_bkmap_cliguidebk": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.3_svc_bkmap_cliguidebk.pdf",
+    "hash": "a2db856f657a1cf9cfc71e7df1f6a37ed2d917b43157a74f03da69d9a9d5a163",
+    "chunks_count": 5081,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_9.1.3_troubleshooting_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.3_troubleshooting_pdfguide.pdf",
+    "hash": "acb254466faf6d625db256e94ebbdca70f53641c337e25642f32e49492156694",
+    "chunks_count": 394,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_9.2.0_concept_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_9.2.0_concept_pdfguide.pdf",
+    "hash": "d332ae9c4784db5e7355608fd651e3b86df471a208f95da26b22190d8ec07ead",
+    "chunks_count": 2907,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_9.2.0_sv3_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_9.2.0_sv3_pdfguide.pdf",
+    "hash": "d6b878e9d7c6139bd6ada8e04171d666814a817ffce8fcf1cbd6b140afbf98f1",
+    "chunks_count": 581,
+    "unique_chunks_count": 284
+  },
+  "STPVGU_9.2.0_svc_bkmap_cliguidebk": {
+    "type": "pdf",
+    "filename": "STPVGU_9.2.0_svc_bkmap_cliguidebk.pdf",
+    "hash": "937289b94ae6b4aed5b095d9324680edc3152a73378a6275cff497a318d68390",
+    "chunks_count": 5274,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_9.2.0_troubleshooting_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_9.2.0_troubleshooting_pdfguide.pdf",
+    "hash": "fee2fd7e4a99e3d5f00598d7590ae95c8d4ca71f15d496e59ec842d71013d2b8",
+    "chunks_count": 394,
+    "unique_chunks_count": 1
+  },
+  "SSDQWR_9.2.0_fs7300_install_poster": {
+    "type": "pdf",
+    "filename": "SSDQWR_9.2.0_fs7300_install_poster.pdf",
+    "hash": "4ccc9f5ffb3ced7f688cdb434fbfee7e0d094a7f236dff2dffb56aec6424ffa0",
+    "chunks_count": 3,
+    "unique_chunks_count": 1
+  },
+  "SSDQWR_9.2.0_fs7600_install_poster": {
+    "type": "pdf",
+    "filename": "SSDQWR_9.2.0_fs7600_install_poster.pdf",
+    "hash": "737e27d5e279f16ec508c42fd6d1603f750d0aa99a2d7db426280da74de00f2a",
+    "chunks_count": 2,
+    "unique_chunks_count": 1
+  },
+  "SSF747R_9.2.0_fs9500_install_poster": {
+    "type": "pdf",
+    "filename": "SSF747R_9.2.0_fs9500_install_poster.pdf",
+    "hash": "b56ebdfeedf2bb91d7e406354a51c0acc3a34831b48bdba3a1deee765e747650",
+    "chunks_count": 3,
+    "unique_chunks_count": 1
+  },
+  "SSF747R_9.2.0_fs9600_install_poster": {
+    "type": "pdf",
+    "filename": "SSF747R_9.2.0_fs9600_install_poster.pdf",
+    "hash": "e58930dc965517abef057bea0289eab2301fc8913c78a8792c4a0d3af9415ce6",
+    "chunks_count": 2,
+    "unique_chunks_count": 1
+  },
+  "SSGDKBF_9.2.0_fs5200_install_poster": {
+    "type": "pdf",
+    "filename": "SSGDKBF_9.2.0_fs5200_install_poster.pdf",
+    "hash": "c4df00cc87a60160357b31ea1a09a97be8bf6d055a80ba13f512a26497384621",
+    "chunks_count": 3,
+    "unique_chunks_count": 1
+  },
+  "SSGDKBF_9.2.0_fs5300_install_poster": {
+    "type": "pdf",
+    "filename": "SSGDKBF_9.2.0_fs5300_install_poster.pdf",
+    "hash": "336c73bab5f78050dfcd3e16a25d77dc580a550841e8579c76c1e9406180a008",
+    "chunks_count": 3,
+    "unique_chunks_count": 1
+  },
+  "SSGDKBF_9.2.0_fs5600_install_poster": {
+    "type": "pdf",
+    "filename": "SSGDKBF_9.2.0_fs5600_install_poster.pdf",
+    "hash": "a33ff11bde50c4999011a035e5bd8d5be350ebd1dfc7280ef0da9cc129353bfc",
+    "chunks_count": 2,
+    "unique_chunks_count": 1
+  },
+  "ST3FR7_9.1.2_fs7300_install_poster": {
+    "type": "pdf",
+    "filename": "ST3FR7_9.1.2_fs7300_install_poster.pdf",
+    "hash": "4ccc9f5ffb3ced7f688cdb434fbfee7e0d094a7f236dff2dffb56aec6424ffa0",
+    "chunks_count": 3,
+    "unique_chunks_count": 1
+  },
+  "ST3FR7_9.1.2_fs7600_install_poster": {
+    "type": "pdf",
+    "filename": "ST3FR7_9.1.2_fs7600_install_poster.pdf",
+    "hash": "737e27d5e279f16ec508c42fd6d1603f750d0aa99a2d7db426280da74de00f2a",
+    "chunks_count": 2,
+    "unique_chunks_count": 1
+  },
+  "ST3FR7_9.1.3_fs7300_install_poster": {
+    "type": "pdf",
+    "filename": "ST3FR7_9.1.3_fs7300_install_poster.pdf",
+    "hash": "4ccc9f5ffb3ced7f688cdb434fbfee7e0d094a7f236dff2dffb56aec6424ffa0",
+    "chunks_count": 3,
+    "unique_chunks_count": 1
+  },
+  "ST3FR7_9.1.3_fs7600_install_poster": {
+    "type": "pdf",
+    "filename": "ST3FR7_9.1.3_fs7600_install_poster.pdf",
+    "hash": "737e27d5e279f16ec508c42fd6d1603f750d0aa99a2d7db426280da74de00f2a",
+    "chunks_count": 2,
+    "unique_chunks_count": 1
+  },
+  "STHGUJ_9.1.1_5u_expansion_Atlas": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.1_5u_expansion_Atlas.pdf",
+    "hash": "efb2ad8b7afa97961b87d9a97294f19f00648db19001888a1777494e589b2804",
+    "chunks_count": 6,
+    "unique_chunks_count": 1
+  },
+  "STHGUJ_9.1.1_fs5200_install_poster": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.1_fs5200_install_poster.pdf",
+    "hash": "c4df00cc87a60160357b31ea1a09a97be8bf6d055a80ba13f512a26497384621",
+    "chunks_count": 3,
+    "unique_chunks_count": 1
+  },
+  "STHGUJ_9.1.1_fs5300_install_poster": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.1_fs5300_install_poster.pdf",
+    "hash": "336c73bab5f78050dfcd3e16a25d77dc580a550841e8579c76c1e9406180a008",
+    "chunks_count": 3,
+    "unique_chunks_count": 1
+  },
+  "STHGUJ_9.1.2_fs5200_install_poster": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.2_fs5200_install_poster.pdf",
+    "hash": "c4df00cc87a60160357b31ea1a09a97be8bf6d055a80ba13f512a26497384621",
+    "chunks_count": 3,
+    "unique_chunks_count": 1
+  },
+  "STHGUJ_9.1.2_fs5300_install_poster": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.2_fs5300_install_poster.pdf",
+    "hash": "336c73bab5f78050dfcd3e16a25d77dc580a550841e8579c76c1e9406180a008",
+    "chunks_count": 3,
+    "unique_chunks_count": 1
+  },
+  "STHGUJ_9.1.2_fs5600_install_poster": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.2_fs5600_install_poster.pdf",
+    "hash": "a33ff11bde50c4999011a035e5bd8d5be350ebd1dfc7280ef0da9cc129353bfc",
+    "chunks_count": 2,
+    "unique_chunks_count": 1
+  },
+  "STHGUJ_9.1.3_fs5200_install_poster": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.3_fs5200_install_poster.pdf",
+    "hash": "c4df00cc87a60160357b31ea1a09a97be8bf6d055a80ba13f512a26497384621",
+    "chunks_count": 3,
+    "unique_chunks_count": 1
+  },
+  "STHGUJ_9.1.3_fs5300_install_poster": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.3_fs5300_install_poster.pdf",
+    "hash": "336c73bab5f78050dfcd3e16a25d77dc580a550841e8579c76c1e9406180a008",
+    "chunks_count": 3,
+    "unique_chunks_count": 1
+  },
+  "STHGUJ_9.1.3_fs5600_install_poster": {
+    "type": "pdf",
+    "filename": "STHGUJ_9.1.3_fs5600_install_poster.pdf",
+    "hash": "a33ff11bde50c4999011a035e5bd8d5be350ebd1dfc7280ef0da9cc129353bfc",
+    "chunks_count": 2,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_8.7.x_5u_expansion_Atlas": {
+    "type": "pdf",
+    "filename": "STPVGU_8.7.x_5u_expansion_Atlas.pdf",
+    "hash": "efb2ad8b7afa97961b87d9a97294f19f00648db19001888a1777494e589b2804",
+    "chunks_count": 6,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_9.1.0_5u_expansion_Atlas": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.0_5u_expansion_Atlas.pdf",
+    "hash": "efb2ad8b7afa97961b87d9a97294f19f00648db19001888a1777494e589b2804",
+    "chunks_count": 6,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_9.1.1_5u_expansion_Atlas": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.1_5u_expansion_Atlas.pdf",
+    "hash": "efb2ad8b7afa97961b87d9a97294f19f00648db19001888a1777494e589b2804",
+    "chunks_count": 6,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_9.1.2_5u_expansion_Atlas": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.2_5u_expansion_Atlas.pdf",
+    "hash": "efb2ad8b7afa97961b87d9a97294f19f00648db19001888a1777494e589b2804",
+    "chunks_count": 6,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_9.1.3_5u_expansion_Atlas": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.3_5u_expansion_Atlas.pdf",
+    "hash": "efb2ad8b7afa97961b87d9a97294f19f00648db19001888a1777494e589b2804",
+    "chunks_count": 6,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_9.1.3_concept_pdfguide": {
+    "type": "pdf",
+    "filename": "STPVGU_9.1.3_concept_pdfguide.pdf",
+    "hash": "95d96751b42a5b6aebe099fc75d36977dd944a6a50a8de46363513d5cd16b0b3",
+    "chunks_count": 2802,
+    "unique_chunks_count": 1
+  },
+  "STPVGU_9.2.0_5u_expansion_Atlas": {
+    "type": "pdf",
+    "filename": "STPVGU_9.2.0_5u_expansion_Atlas.pdf",
+    "hash": "efb2ad8b7afa97961b87d9a97294f19f00648db19001888a1777494e589b2804",
+    "chunks_count": 6,
+    "unique_chunks_count": 1
   }
 }

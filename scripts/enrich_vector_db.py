@@ -21,6 +21,16 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 import httpx
 import fitz
 
+# 徹底停用 ONNXRuntime 遙測，避免在 macOS 多進程退出時觸發 Microsoft Telemetry SIGABRT 崩潰
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+os.environ["CHROMADB_TELEMETRY"] = "0"
+try:
+    import onnxruntime
+    if hasattr(onnxruntime, "disable_telemetry_events"):
+        onnxruntime.disable_telemetry_events()
+except Exception:
+    pass
+
 # 加入專案根目錄至 sys.path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -30,11 +40,11 @@ from parser import parse_single_page, create_text_chunks, calculate_file_hash
 from vector_store import add_chunks_to_db
 
 # 核心設定參數
-MIN_WORKERS: int = 3
-MAX_WORKERS: int = 8
-INITIAL_WORKERS: int = 4
+MIN_WORKERS: int = 4
+MAX_WORKERS: int = 10
+INITIAL_WORKERS: int = 8
 FLUSH_CHUNK_THRESHOLD: int = 50   # 每累積 50 筆 Chunks 即刻 Flush 至 ChromaDB
-MAX_PAGES_PER_RUN: int = 10000    # 單次執行上限
+MAX_PAGES_PER_RUN: int = 30000    # 單次執行上限 (覆蓋剩餘全量佇列)
 
 # 狀態與儲存路徑
 STATE_DIR: Path = config.RAW_DATA_DIR
@@ -318,15 +328,15 @@ class EnrichmentManager:
                 self._save_state()
 
     def adjust_workers(self, batch_success_rate: float, avg_latency: float) -> None:
-        """依據最近批次表現動態調整並發 Worker 數量"""
+        """依據最近批次表現動態調整並發 Worker 數量 (配合 Turbo 模式延遲閾值)"""
         old_workers = self.current_workers
-        if batch_success_rate < 0.8 or avg_latency > 35.0:
+        if batch_success_rate < 0.8 or avg_latency > 20.0:
             self.current_workers = max(MIN_WORKERS, self.current_workers - 2)
             self.consecutive_successes = 0
             if old_workers != self.current_workers:
-                print(f"  🔻 [動態調速] 延遲上升或有錯誤 ({avg_latency:.1f}s)，Worker 降為 {self.current_workers} 並短暫冷卻 5s")
-                time.sleep(5.0)
-        elif batch_success_rate >= 1.0 and avg_latency < 15.0:
+                print(f"  🔻 [動態調速] 延遲上升或有錯誤 ({avg_latency:.1f}s)，Worker 降為 {self.current_workers} 並短暫冷卻 3s")
+                time.sleep(3.0)
+        elif batch_success_rate >= 0.95 and avg_latency < 8.0:
             self.consecutive_successes += 1
             if self.consecutive_successes >= 2:
                 self.current_workers = min(MAX_WORKERS, self.current_workers + 1)
@@ -345,7 +355,8 @@ class EnrichmentManager:
         print(f"🎯 待處理佇列: {len(self.url_queue)} 個網址 | 已完成手冊: {self.total_pdfs_processed} 部")
         print("=" * 70)
 
-        while self.is_running and self.url_queue and self.pages_processed < max_pages:
+        target_pages = self.pages_processed + max_pages
+        while self.is_running and self.url_queue and self.pages_processed < target_pages:
             batch_urls: List[str] = []
             while self.url_queue and len(batch_urls) < self.current_workers:
                 u = self.url_queue.pop(0)

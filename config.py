@@ -32,15 +32,13 @@ GLOBAL_CONTENT_HASHES_FILE = RAW_DATA_DIR / "global_content_hashes.json"
 LOCAL_DATA_DIR = Path.home() / ".ibm_flashsystem_kb"
 EXTRACTED_IMAGES_DIR = LOCAL_DATA_DIR / "extracted_images"
 
-# 智慧定位 VECTOR_DB_DIR (優先權：環境變數 VECTOR_DB_PATH > 執行檔同目錄下的 vector_db > 家目錄下的 vector_db > 專案目錄下的 vector_db)
+# 智慧定位 VECTOR_DB_DIR (優先權：環境變數 VECTOR_DB_PATH > 家目錄下的生產向量庫 > 執行檔同目錄下的 vector_db)
 if os.getenv("VECTOR_DB_PATH"):
     VECTOR_DB_DIR = Path(os.getenv("VECTOR_DB_PATH")).resolve()
-elif os.getenv("USE_PRODUCTION_VECTOR_DB", "").lower() in ["1", "true", "yes"]:
+elif (LOCAL_DATA_DIR / "vector_db").exists() and (LOCAL_DATA_DIR / "vector_db" / "chroma.sqlite3").exists():
     VECTOR_DB_DIR = LOCAL_DATA_DIR / "vector_db"
 elif (APP_DIR / "vector_db").exists() and (APP_DIR / "vector_db" / "chroma.sqlite3").exists():
     VECTOR_DB_DIR = APP_DIR / "vector_db"
-elif (LOCAL_DATA_DIR / "vector_db").exists() and (LOCAL_DATA_DIR / "vector_db" / "chroma.sqlite3").exists():
-    VECTOR_DB_DIR = LOCAL_DATA_DIR / "vector_db"
 else:
     VECTOR_DB_DIR = LOCAL_DATA_DIR / "vector_db"
 

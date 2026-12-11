@@ -2,9 +2,10 @@
 __pycache__/
 *.pyc
 .DS_Store
-vector_db/
+vector_db
 extracted_images/
 .env
+.jwt_secret
 *.log
 output.txt
 raw_data/pdfs/
@@ -13,3 +14,7 @@ raw_data/enrichment_state.json
 raw_data/authoritative_pdfs_fts.sqlite3
 worktrees/
 .scratch/
+universal-rag-template/
+:memory:.ses
+logs/
+backups/

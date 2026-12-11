@@ -17,6 +17,10 @@ from typing import Dict, List, Tuple, Any
 import config
 
 class GroundingAuditor:
+    # 類別級別官方 CLI 手冊指令規格與旗標快取 (避免每次實例化重複開啟 1,216 頁 PDF)
+    _MANUAL_COMMAND_INDEX: Dict[str, Dict[str, Any]] = {}
+    _CMD_SPEC_CACHE: Dict[str, Dict[str, Any]] = {}
+
     def __init__(self):
         # 1. 載入官方 497 筆 CLI 指令白名單
         self.whitelist_file = config.RAW_DATA_DIR / "manual_docs" / "official_cli_commands_whitelist.json"
@@ -25,18 +29,30 @@ class GroundingAuditor:
             with open(self.whitelist_file, "r", encoding="utf-8") as f:
                 self.cli_whitelist = json.load(f)
                 
-        # 官方特許常用標準工具與複製/遷移指令白名單
+        # 官方特許常用標準工具與複製/遷移/3-Site/分區指令白名單 (涵蓋 8.5~9.1.x)
         self.builtin_utils = {
             "ping", "showtimezone", "lstimezones", "applysoftware", "svcupgradepack",
-            "satask", "sainfo", "mkpartnership", "chpartnership", "rmpartnership", "lspartnership",
+            "satask", "sainfo", "svctask", "svcinfo", "svc_check", "systemctl",
+            "mkpartnership", "chpartnership", "rmpartnership", "lspartnership",
             "mkrcrelationship", "chrcrelationship", "rmrcrelationship", "lsrcrelationship",
-            "startrcrelationship", "stoprcrelationship", "mkvdisk", "chvdisk", "rmvdisk", "lsvdisk",
-            "addvolumecopy", "rmvolumecopy", "migratevdisk", "lsvdiskmigrate", "lsvdiskcopy",
+            "startrcrelationship", "stoprcrelationship",
+            "lsrcconsistgrp", "startrcconsistgrp", "stoprcconsistgrp", "rmrcconsistgrp", "chrcconsistgrp",
+            "mkvdisk", "chvdisk", "rmvdisk", "lsvdisk",
+            "addvolumecopy", "rmvolumecopy", "rmvdiskcopy", "migratevdisk", "lsvdiskmigrate", "lsvdiskcopy",
             "movevolume", "cfgportip", "mkportset", "chportset", "rmportset", "lsportset",
-            "addfcportsetmember", "mkreplicationpolicy", "lsreplicationpolicy", "chvolumegroup",
-            "lsiogrp", "chiogrp", "lsquorum", "chquorum", "mkipquorum", "mksite", "lsmdiskgrp",
-            "lsmdisk", "lsarray", "lsdrive", "lsnode", "lsenclosurecanister", "lsportip", "lsportethernet", "chportethernet",
-            "chmigratestatus", "lsmigrate", "migrateexts"
+            "addfcportsetmember", "mkreplicationpolicy", "lsreplicationpolicy", "rmreplicationpolicy",
+            "mkvolumegroup", "chvolumegroup", "lsvolumegroup", "rmvolumegroup",
+            "chvolumegroupreplication", "lsvolumegroupreplication",
+            "mkpartition", "chpartition", "lspartition", "rmpartition", "mergepartition",
+            "lsgrid", "lsgridmembers", "lsgridpartition", "lsgridsystem", "managegrid",
+            "lsiogrp", "chiogrp", "lsquorum", "chquorum", "mkipquorum", "mksite", "lsmdiskgrp", "chmdiskgrp",
+            "lsmdisk", "lsarray", "lsdrive", "lsnode", "rmnode", "rmnodecanister",
+            "chhost", "lshost", "chsystem", "lssystem", "lsenclosurecanister",
+            "lsportip", "lsportethernet", "chportethernet", "chmigratestatus", "lsmigrate", "migrateexts",
+            "ls3siteconfig", "ch3siteconfig", "mk3siteconfig", "rm3siteconfig",
+            "ls3sitercconsistgrp", "ch3sitercconsistgrp", "stop3sitercconsistgrp", "rm3sitercconsistgrp", "start3sitercconsistgrp",
+            "ls3sitercrelationship", "mk3sitercrelationship", "rm3sitercrelationship",
+            "convertrcrelationship", "stop3sitecg", "rm3sitecg"
         }
 
         # 2. 核心已知非官方幻想指令 ➔ 官方真理指令精確對照映射表
@@ -47,15 +63,19 @@ class GroundingAuditor:
                 "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 791 頁"
             },
             "mkstoragepartition": {
-                "real_command": "managegrid",
-                "real_query_cmd": "lsgridpartition",
-                "reason": "IBM Storage Virtualize 9.1.0 中 Storage Partition 統一由 managegrid 網格指令家族管理，查詢為 lsgridpartition",
-                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 431, 434 頁"
+                "real_command": "mkpartition -name <partition_name> [-replicationpolicy <policy_name>]",
+                "reason": "IBM Storage Virtualize 9.1.0 官方 CLI 手冊無 mkstoragepartition 指令，建立儲存分區之唯一合法標準指令為 mkpartition",
+                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 527 頁"
             },
             "lsstoragepartition": {
-                "real_command": "lsgridpartition",
-                "reason": "9.1.0 官方手冊中查詢分區之標準指令為 lsgridpartition",
-                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 434 頁"
+                "real_command": "lspartition / lsgridpartition",
+                "reason": "IBM Storage Virtualize 9.1.0 官方查詢儲存分區之標準指令為 lspartition 或 lsgridpartition，無 lsstoragepartition 指令",
+                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 434, 495 頁"
+            },
+            "chstoragepartition": {
+                "real_command": "chpartition -location <remote_system> <partition_name>",
+                "reason": "IBM Storage Virtualize 9.1.0 官方修改或遷移儲存分區之標準指令為 chpartition",
+                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 517 頁"
             },
             "restorevolumegroup": {
                 "real_command": "chvolumegroup",
@@ -67,16 +87,6 @@ class GroundingAuditor:
                 "reason": "manageflashgrid 為 8.7.3 早期前綴，9.1.0 已全面標準化為 managegrid",
                 "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 431 頁"
             },
-            "mkpartition": {
-                "real_command": "mkstoragepartition",
-                "reason": "IBM Storage Virtualize 官方建立儲存分區唯一合法指令為 mkstoragepartition，嚴禁使用自創之 mkpartition",
-                "pdf_ref": "SG24-8569 第 115 頁 / 9.1.0_svc_bkmap_cliguidebk.pdf"
-            },
-            "lspartition": {
-                "real_command": "lsstoragepartition / lsgridpartition",
-                "reason": "IBM Storage Virtualize 官方查詢儲存分區合法指令為 lsstoragepartition 或 lsgridpartition，無 lspartition 指令",
-                "pdf_ref": "SG24-8569 第 115 頁 / 9.1.0_svc_bkmap_cliguidebk.pdf"
-            },
             "mkquorumapp": {
                 "real_command": "下載並部署 IP Quorum Java 應用程式套件 (Management GUI / REST API)",
                 "reason": "IBM Storage Virtualize 仲裁應用無 mkquorumapp CLI 指令，應由 GUI 下載 IP Quorum Java 應用程式部署包或透過 mkipquorum / lsquorum 配置仲裁",
@@ -85,12 +95,12 @@ class GroundingAuditor:
             "lserrorlog": {
                 "real_command": "lseventlog",
                 "reason": "IBM Storage Virtualize 官方唯一錯誤與事件查詢指令為 lseventlog",
-                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 269 頁"
+                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 270 頁"
             },
             "lserrorevent": {
                 "real_command": "lseventlog",
                 "reason": "IBM Storage Virtualize 官方唯一錯誤與事件查詢指令為 lseventlog",
-                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 269 頁"
+                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 270 頁"
             },
             "lsdate": {
                 "real_command": "showtimezone",
@@ -100,7 +110,7 @@ class GroundingAuditor:
             "lshyperswap": {
                 "real_command": "lsvdisk / lsquorum",
                 "reason": "HyperSwap 狀態查詢官方指令為 lsvdisk 與 lsquorum",
-                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 128, 762 頁"
+                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 208, 762 頁"
             },
             "lsreplicationvolumegroup": {
                 "real_command": "lsreplicationpolicy / lsvolumegroup",
@@ -120,7 +130,7 @@ class GroundingAuditor:
             "lsquorumserver": {
                 "real_command": "lsquorum",
                 "reason": "Quorum 與仲裁狀態查詢唯一官方指令為 lsquorum",
-                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 762 頁"
+                "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 208 頁"
             },
             "lsfru": {
                 "real_command": "lsenclosurecanister / lsdrive / lsnode",
@@ -151,53 +161,245 @@ class GroundingAuditor:
                 "real_command": "cfgportip / satask chserviceip",
                 "reason": "系統管理 IP 與服務 IP 分別由 cfgportip 與 satask chserviceip 管理",
                 "pdf_ref": "9.1.0_svc_bkmap_cliguidebk.pdf 第 512 頁"
+            },
+            "chvolumegroup -suspend": {
+                "real_command": "chvolumegroupreplication -mode independent <volume_group_name> (或 chvolumegroup -noreplicationpolicy)",
+                "reason": "IBM Storage Virtualize 官方手冊明確指出 chvolumegroup 無 -suspend 參數。切換獨立存取暫停同調官方標準指令為 chvolumegroupreplication -mode independent，或解除複製原則 chvolumegroup -noreplicationpolicy",
+                "pdf_ref": "REDP-5704 第 69 頁 Figure 4-43 與 第 71-72 頁 Section 4.2.13"
+            },
+            "chvolumegroup -resume": {
+                "real_command": "chvolumegroupreplication -mode production <volume_group_name> (或 chvolumegroup -replicationpolicy)",
+                "reason": "IBM Storage Virtualize 官方手冊明確指出 chvolumegroup 無 -resume 參數。重啟全量同調官方標準指令為 chvolumegroupreplication -mode production，或重新指派複製原則 chvolumegroup -replicationpolicy",
+                "pdf_ref": "REDP-5704 第 69 頁 Figure 4-43 與 第 72 頁 Figure 4-44"
             }
         }
 
-    def extract_commands(self, text: str) -> List[str]:
-        """從 Markdown 文本中提取所有被當作指令調用的單詞 (精準排除輸出屬性欄位)"""
-        commands = set()
-        valid_cmd_prefixes = ("ls", "mk", "ch", "rm", "start", "stop", "manage", "apply", "import", "migrate", "restore", "ping", "show", "expand", "split", "recover", "trigger", "validate", "add", "set")
-        
-        # 1. 提取 ```bash 代碼塊中的指令首詞
+    @classmethod
+    def _ensure_manual_index(cls) -> None:
+        """懶載入並快取 9.1.0 / 8.5.x / 9.2.0 官方 CLI 手冊之精確指令頁碼與段落邊界"""
+        if cls._MANUAL_COMMAND_INDEX:
+            return
+        try:
+            import pymupdf
+        except ImportError:
+            return
+
+        manual_specs = [
+            ("9.1.0_svc_bkmap_cliguidebk.pdf", config.RAW_PDF_DIR / "9.1.0_svc_bkmap_cliguidebk.pdf"),
+            ("STPVGU_8.5.x_svc_bkmap_cliguidebk.pdf", config.RAW_PDF_DIR / "STPVGU_8.5.x_svc_bkmap_cliguidebk.pdf"),
+            ("SSGDKBF_9.2.0_svc_bkmap_cliguidebk.pdf", config.RAW_PDF_DIR / "SSGDKBF_9.2.0_svc_bkmap_cliguidebk.pdf"),
+        ]
+        for pdf_name, pdf_path in manual_specs:
+            if not pdf_path.exists():
+                continue
+            try:
+                with pymupdf.open(pdf_path) as doc:
+                    pages_text = [doc[i].get_text("text") for i in range(len(doc))]
+                for idx, txt in enumerate(pages_text):
+                    for m in re.finditer(r'(?:^|\n)([a-z][a-z0-9_]+)\s*\n+Use the \1 command', txt):
+                        cmd = m.group(1).lower()
+                        # 擷取最多往後 8 頁的完整指令章節，避免多頁長指令（如 chrcrelationship）漏掉後段參數
+                        joined = txt[m.start():] + "\n" + "\n".join(pages_text[idx + 1:min(len(pages_text), idx + 8)])
+                        m_next = re.search(rf'\n([a-z][a-z0-9_]+)\s*\n+Use the (?!{re.escape(cmd)}\b)\1 command', joined[20:])
+                        seg = joined[:20 + m_next.start()] if m_next else joined
+                        # 關鍵防護：跳過僅有一兩句話的章節 Summary / 命令總表項目，只收錄真正包含 Syntax 的詳細定義頁
+                        if not re.search(r'(?:^|\n)\s*Syntax\b', seg):
+                            continue
+
+                        m_syn = re.search(r'Syntax\n(.*?)\nParameters', seg, re.DOTALL)
+                        syntax_text = m_syn.group(1).strip() if m_syn else seg[:450]
+                        flags = {f.lower() for f in re.findall(r'(?:^|\s)(-[a-zA-Z][a-zA-Z0-9_]*)\b', seg)}
+                        if cmd.startswith("ls"):
+                            flags.update({"-delim", "-nohdr", "-filtervalue", "-bytes"})
+
+                        existing = cls._MANUAL_COMMAND_INDEX.get(cmd)
+                        if existing and existing.get("source") != pdf_name:
+                            # 若為 9.2.0 新版手冊，保留 9.1.0 原有來源頁碼並將新版新增之合法 -flag 併入聯集
+                            if "9.2.0" in pdf_name:
+                                existing["flags"] = sorted(set(existing.get("flags", [])) | flags)
+                                continue
+                            if len(existing.get("flags", [])) > 0:
+                                continue
+
+                        if existing and existing.get("source") == pdf_name and len(existing.get("flags", [])) >= len(flags):
+                            continue
+
+                        cls._MANUAL_COMMAND_INDEX[cmd] = {
+                            "command": cmd,
+                            "source": pdf_name,
+                            "page": idx + 1,
+                            "flags": sorted(flags),
+                            "syntax": syntax_text,
+                            "raw_segment": seg[:2400],
+                        }
+            except Exception as e:
+                print(f"[警告] 解析官方 CLI 手冊 {pdf_name} 失敗: {e}")
+
+    def get_command_spec(self, cmd_name: str) -> Dict[str, Any]:
+        """取得指定官方指令之手冊頁碼、Syntax 原文與合法 -flag 參數集合（含快取）"""
+        cmd = cmd_name.strip().lower()
+        if not cmd:
+            return {}
+        if cmd in GroundingAuditor._CMD_SPEC_CACHE:
+            return GroundingAuditor._CMD_SPEC_CACHE[cmd]
+
+        self._ensure_manual_index()
+        if cmd in GroundingAuditor._MANUAL_COMMAND_INDEX:
+            spec = GroundingAuditor._MANUAL_COMMAND_INDEX[cmd]
+            GroundingAuditor._CMD_SPEC_CACHE[cmd] = spec
+            return spec
+
+        info = self.cli_whitelist.get(cmd)
+        if info:
+            pdf_path = config.RAW_PDF_DIR / info.get("source", "9.1.0_svc_bkmap_cliguidebk.pdf")
+            page_num = int(info.get("page", 1))
+            if pdf_path.exists():
+                try:
+                    import pymupdf
+                    with pymupdf.open(pdf_path) as doc:
+                        p0 = max(0, page_num - 1)
+                        joined = "\n".join(doc[i].get_text("text") for i in range(p0, min(len(doc), p0 + 4)))
+                    flags = set(re.findall(r'(?:^|\s)(-[a-zA-Z][a-zA-Z0-9_]*)\b', joined))
+                    if cmd.startswith("ls"):
+                        flags.update({"-delim", "-nohdr", "-filtervalue", "-bytes"})
+                    spec = {
+                        "command": cmd,
+                        "source": pdf_path.name,
+                        "page": page_num,
+                        "flags": sorted(flags),
+                        "syntax": info.get("syntax", joined[:300]),
+                        "raw_segment": joined[:2000],
+                    }
+                    GroundingAuditor._CMD_SPEC_CACHE[cmd] = spec
+                    return spec
+                except Exception:
+                    pass
+        return {}
+
+    def _iter_command_invocations(self, text: str) -> List[Tuple[str, List[str], str]]:
+        """解析文本中所有 CLI 命令呼叫，回傳 (cmd_name, tokens_args, original_line)"""
+        invocations: List[Tuple[str, List[str], str]] = []
+        valid_cmd_prefixes = (
+            "ls", "mk", "ch", "rm", "start", "stop", "manage", "apply", "import",
+            "migrate", "restore", "ping", "show", "expand", "split", "recover",
+            "trigger", "validate", "add", "set"
+        )
+        shell_skip = {
+            "echo", "sleep", "while", "for", "if", "then", "else", "elif", "fi",
+            "done", "do", "export", "read", "cat", "grep", "awk", "sed", "curl",
+            "systemctl", "sudo", "ssh", "scp", "python", "python3"
+        }
+        non_cmd_words = {
+            "status", "name", "type", "mode", "state", "size", "start", "stop",
+            "set", "add", "show", "storage", "standard", "snapshot", "snapshots"
+        }
+
+        def _parse_single_line(raw_line: str):
+            line = re.sub(r'\s+#.*$', '', raw_line.strip())
+            if not line or line.startswith(('#', '*', '//', '$')):
+                return
+            if '|' in line:
+                line = line.split('|', 1)[0].strip()
+            tokens = line.split()
+            if not tokens:
+                return
+            first = tokens[0].strip("`'\"()[],:;").lower()
+            if '=' in first or first in shell_skip or not re.match(r'^[a-z][a-z0-9]*$', first):
+                return
+
+            if first in {"svctask", "svcinfo"} and len(tokens) > 1:
+                sub_cmd = tokens[1].strip("`'\"()[],:;").lower()
+                if re.match(r'^[a-z][a-z0-9]*$', sub_cmd):
+                    invocations.append((sub_cmd, tokens[2:], raw_line.strip()))
+            elif first in {"satask", "sainfo"} and len(tokens) > 1:
+                sub_cmd = f"{first} {tokens[1].strip('`\'\"()[],:;').lower()}"
+                invocations.append((sub_cmd, tokens[2:], raw_line.strip()))
+            elif first.startswith(valid_cmd_prefixes) or first in self.known_hallucination_map or first in self.cli_whitelist:
+                if first not in non_cmd_words:
+                    invocations.append((first, tokens[1:], raw_line.strip()))
+
+        # 1. 解析程式碼區塊 (支援反斜線續行合併)
         code_blocks = re.findall(r'```(?:bash|sh|cli)?\n(.*?)```', text, re.DOTALL)
         for block in code_blocks:
-            for line in block.split('\n'):
-                line = line.strip()
-                if not line or line.startswith('#') or line.startswith('*') or line.startswith('//'):
-                    continue
-                # 排除 Shell 關鍵字與變數賦值 (如 VAR=123, export, if, for, while, done, fi, echo, sleep, do)
-                if '=' in line.split()[0] or line.startswith(('$', 'echo', 'sleep', 'while', 'for', 'if', 'then', 'else', 'fi', 'done', 'do', 'export', 'read', 'cat', 'grep')):
-                    continue
-                tokens = line.split()
-                if tokens:
-                    raw_first = tokens[0].strip("`'\"()[],:;")
-                    first = raw_first.lower()
-                    if '=' in first or not re.match(r'^[a-zA-Z][a-zA-Z0-9_\-]*$', first):
-                        continue
-                    if first in ["satask", "sainfo"] and len(tokens) > 1:
-                        commands.add(f"{first} {tokens[1].lower().strip('`\'\"')}")
-                    elif first.startswith(valid_cmd_prefixes) or first in self.known_hallucination_map or first in self.cli_whitelist:
-                        # 排除非命令欄位 (如 status, type 等)
-                        if first not in ["status", "name", "type", "mode", "state", "size", "start", "stop"]:
-                            commands.add(first)
+            joined_block = re.sub(r'\\\s*\n\s*', ' ', block)
+            for line in joined_block.split('\n'):
+                _parse_single_line(line)
 
-        # 2. 提取行內 backtick 中的潛在指令
-        inline_codes = re.findall(r'`([a-zA-Z][a-zA-Z0-9_\-]+(?:\s+[a-zA-Z0-9_\-]+)?)`', text)
-        for code in inline_codes:
-            clean_code = code.strip()
-            if '=' in clean_code:
+        # 2. 解析行內反引號指令片段
+        for code in re.findall(r'`([^`\n]{2,300})`', text):
+            _parse_single_line(code)
+
+        return invocations
+
+    def verify_cli_flags_in_text(self, text: str) -> List[Dict[str, Any]]:
+        """檢查回答中所有 CLI 命令的 -flag 參數與關鍵枚舉值是否符合官方手冊"""
+        violations: List[Dict[str, Any]] = []
+        seen_keys: set = set()
+        self._ensure_manual_index()
+        valid_topology_values = {"2-site-async-dr", "2-site-ha", "async-dr"}
+
+        for cmd, args, _raw_line in self._iter_command_invocations(text):
+            if cmd in self.known_hallucination_map:
                 continue
-            first = clean_code.split()[0].lower()
-            if first.startswith(valid_cmd_prefixes) or first in self.known_hallucination_map:
-                if first not in ["status", "name", "type", "mode", "state", "size", "start", "stop"]:
-                    commands.add(first)
-                    
-        # 3. 全文關鍵字掃描：精確捕捉已知幻想/廢棄指令 (無論是否有代碼塊或反引號)
+
+            spec = self.get_command_spec(cmd)
+            if not spec:
+                continue
+
+            allowed_flags = {f.lower() for f in spec.get("flags", [])}
+            # 若該分段未解析出參數表且無任何已知旗標，避免以空集合誤殺合法旗標
+            if not allowed_flags and "parameters" not in (spec.get("raw_segment") or "").lower():
+                continue
+            for tok in args:
+                clean_tok = tok.strip("`'\"(),;")
+                if re.match(r'^-[a-zA-Z][a-zA-Z0-9_]*$', clean_tok):
+                    if clean_tok.lower() not in allowed_flags:
+                        vkey = (cmd, "flag", clean_tok.lower())
+                        if vkey not in seen_keys:
+                            seen_keys.add(vkey)
+                            violations.append({
+                                "type": "INVALID_CLI_FLAG",
+                                "invalid_command": f"{cmd} {clean_tok}",
+                                "command": cmd,
+                                "invalid_flag": clean_tok,
+                                "allowed_flags": sorted(allowed_flags),
+                                "real_command": spec.get("syntax", ""),
+                                "pdf_ref": f"{spec.get('source', '9.1.0_svc_bkmap_cliguidebk.pdf')} 第 {spec.get('page')} 頁",
+                                "reason": f"官方手冊記載 `{cmd}` 不支援 `{clean_tok}` 參數。合法參數僅限: {', '.join(sorted(allowed_flags))}"
+                            })
+
+            if cmd == "mkreplicationpolicy":
+                for idx, tok in enumerate(args[:-1]):
+                    if tok.strip("`'\"").lower() == "-topology":
+                        topo_val = args[idx + 1].strip("`'\",;")
+                        if not topo_val.startswith(("<", "[", "$", "{")) and topo_val.lower() not in valid_topology_values:
+                            vkey = (cmd, "topology_val", topo_val.lower())
+                            if vkey not in seen_keys:
+                                seen_keys.add(vkey)
+                                violations.append({
+                                    "type": "INVALID_CLI_PARAM_VALUE",
+                                    "invalid_command": f"mkreplicationpolicy -topology {topo_val}",
+                                    "command": cmd,
+                                    "invalid_flag": f"-topology {topo_val}",
+                                    "allowed_flags": sorted(allowed_flags),
+                                    "real_command": spec.get("syntax", ""),
+                                    "pdf_ref": f"{spec.get('source', '9.1.0_svc_bkmap_cliguidebk.pdf')} 第 {spec.get('page')} 頁",
+                                    "reason": f"`mkreplicationpolicy -topology` 不可使用 `{topo_val}`，合法值僅限 2-site-async-dr、2-site-ha 或 async-dr"
+                                })
+
+        return violations
+
+    def extract_commands(self, text: str) -> List[str]:
+        """從 Markdown 文本中提取所有被當作指令調用的單詞 (精準排除輸出屬性欄位與續行前綴)"""
+        commands = set()
+        for cmd, _args, _line in self._iter_command_invocations(text):
+            commands.add(cmd)
+
+        # 全文關鍵字掃描：精確捕捉已知幻想/廢棄指令 (無論是否有代碼塊或反引號)
         for bad_cmd in self.known_hallucination_map.keys():
             if re.search(rf'\b{re.escape(bad_cmd)}\b', text, re.IGNORECASE):
                 commands.add(bad_cmd.lower())
-                
+
         return sorted(list(commands))
 
     def extract_error_codes(self, text: str) -> List[str]:
@@ -216,9 +418,9 @@ class GroundingAuditor:
         
         corrected = text
         direct_replacements = {
-            r"\bmkpartition\b": "mkstoragepartition",
-            r"\blspartition\b": "lsstoragepartition",
-            r"\bchpartition\b": "chstoragepartition",
+            r"\bmkstoragepartition\b": "mkpartition",
+            r"\blsstoragepartition\b": "lspartition",
+            r"\bchstoragepartition\b": "chpartition",
             r"\blserrorlog\b": "lseventlog",
             r"\blserrorevent\b": "lseventlog",
             r"\blsdate\b": "showtimezone",
@@ -239,6 +441,7 @@ class GroundingAuditor:
         """
         hallucinations = []
         corrections = []
+        self._ensure_manual_index()
         extracted_cmds = self.extract_commands(draft_answer)
 
         for cmd in extracted_cmds:
@@ -269,17 +472,33 @@ class GroundingAuditor:
                 corrections.append(
                     f"• 🚨 嚴禁使用幻想指令 `{base_cmd}`！{info['reason']}。官方唯一正確指令為 `{info['real_command']}` [出處: {info['pdf_ref']}]。"
                 )
-            # 檢查是否在 497 筆官方白名單庫中
-            elif cmd not in self.cli_whitelist and base_cmd not in self.cli_whitelist and cmd not in self.builtin_utils:
+            # 檢查是否在官方 9.1.0 CLI 白名單、特許指令庫或已索引官方手冊條目中
+            elif (
+                cmd not in self.cli_whitelist
+                and base_cmd not in self.cli_whitelist
+                and cmd not in self.builtin_utils
+                and base_cmd not in self.builtin_utils
+                and cmd not in self._MANUAL_COMMAND_INDEX
+                and base_cmd not in self._MANUAL_COMMAND_INDEX
+            ):
                 hallucinations.append({
                     "type": "UNVERIFIED_COMMAND",
                     "invalid_command": cmd,
-                    "reason": f"指令 `{cmd}` 未記載於 IBM 官方 9.1.0 CLI Guide 白名單中",
-                    "pdf_ref": "官方手冊 497 條白名單查無此命令"
+                    "reason": f"指令 `{cmd}` 未記載於 IBM 官方 CLI Guide 白名單中",
+                    "pdf_ref": "官方手冊白名單查無此命令"
                 })
                 corrections.append(
-                    f"• 🚨 指令 `{cmd}` 非官方手冊認可之標準命令，請查證並僅能引用 Context 中明確記載的官方指令！"
+                    f"• 🚨 指令 `{cmd}` 非官方手冊認可之標準命令，請查證並僅能引用官方手冊明確記載的合法指令！"
                 )
+
+        # 4. 逐條驗證回答中所有命令的 -flag 參數旗標與關鍵拓撲枚舉值是否符合 9.1.0 手冊原文
+        flag_violations = self.verify_cli_flags_in_text(draft_answer)
+        for fv in flag_violations:
+            hallucinations.append(fv)
+            corrections.append(
+                f"• 🚨 {fv['reason']} [出處: {fv['pdf_ref']}]。\n"
+                f"  官方 Syntax 原文：\n  {fv.get('real_command', '')}"
+            )
 
         passed = len(hallucinations) == 0
         return {

@@ -1,26 +1,18 @@
-# 全域統一儲存工程推論大腦 (TDD 重構計畫)
+# 任務清單：跨主流 AI Agent 通用工具架構實作 (/architect Phase D)
 
-## 🎯 任務目標
-構建全系統通用的儲存工程認知推論大腦（Universal Storage Engineering Reasoning Engine），使系統無論面對何種問題（複製拓撲、資料遷移、故障排查、版本升級等），在 CLI、Web UI 與自動化通道皆產出思考邏輯、技術維度與原廠微碼語法一致的解答。
-
-## 📋 實施階段與進度追蹤
-- [x] **階段 1：Git Worktree 與環境隔離**
-  - [x] 建立專屬分支 `feature/universal-cognitive-reasoning`
-  - [x] 建立獨立工作樹目錄 `worktrees/universal-cognitive-reasoning`
-- [x] **階段 2：TDD Red 階段 (測試先行)**
-  - [x] 定義測試縫隙（Seams）與行為規格
-  - [x] 撰寫 `tests/test_universal_cognitive_reasoning.py`（跨領域問題思維結構檢驗、非法指令阻斷驗證）
-  - [x] 執行測試，確認失敗狀態（Red: 3 failures）
-- [x] **階段 3：TDD Green 階段 (統一推論核心實作)**
-  - [x] 在 `prompts.py` 植入「通用儲存工程四步思維協議 (Universal Storage Engineering Cognitive Protocol)」
-  - [x] 強化微碼指令字典與指令防幻覺閉環閘門（補齊 `mkstoragepartition`、消除 `mkpartition` / `mkquorumapp`）
-  - [x] 重構 `is_underspecified_query` 支援中英混合架構主題識別，消弭誤偏轉
-  - [x] 在 `grounding_auditor.py` 實作自動指令語法清洗 `sanitize_and_correct_commands`
-  - [x] 在 `rag_core.py` 輸出端掛載微碼語法與引述審查閘門
-- [x] **階段 4：TDD Refactor & 驗證 (測試全綠)**
-  - [x] 執行單元測試，驗證 4 項測試案例全部通過（Green: OK）
-  - [x] 執行既有測試套件（`test_clarification_flow`, `test_full_command_deprecation_audit`）確認無迴歸
-- [x] **階段 5：合併與收尾 (Merge to main)**
-  - [x] 切換至 `main` 分支並整合驗證通過之成果（`git merge --no-ff`）
-  - [x] 在 `main` 分支驗證 9 項測試全數通過（OK）
-  - [x] 移除臨時 Worktree，保持工作目錄乾淨
+- [x] 1. 【Ground】探索與接地各平台擴充機制與核心需求 <!-- id: 200 -->
+    - [x] 1.1 盤點目標平台 (Claude Code, OpenAI Codex, Antigravity, IBM Bob, Cursor) 的 MCP 與規則標準 <!-- id: 201 -->
+    - [x] 1.2 定義通用工具的核心邊界（RAG 檢索、動態 Profile、出處稽核、跨 Agent 技能注入） <!-- id: 202 -->
+- [x] 2. 【Sketch】設計兩種結構截然不同的候選架構 (Exhaust Design Space) <!-- id: 203 -->
+    - [x] 2.1 候選方案 A：獨立 PyPI / CLI + 一鍵式跨 Agent 註冊引擎 (`uvx / pipx universal-rag`) <!-- id: 204 -->
+    - [x] 2.2 候選方案 B：專案級多型態適配器 (Polyglot Multi-Agent Adapter & Unified Spec) <!-- id: 205 -->
+    - [x] 2.3 定義型別、公開介面與模組職責邊界 <!-- id: 206 -->
+- [x] 3. 【Agree】綜合對比、介面深度評估與使用者決策確認 <!-- id: 207 -->
+    - [x] 3.1 評估各平台開箱即用體驗、維護成本與擴充彈性 <!-- id: 208 -->
+    - [x] 3.2 交付繁體中文架構規格書並獲得使用者 1.yes 2.yes 確認 <!-- id: 209 -->
+- [x] 4. 【Implement】在 universal-rag-template 實作 Provisioner 與統一 CLI <!-- id: 210 -->
+    - [x] 4.1 實作 `provisioner/` 核心抽象基底與 5 大適配器（Bob, Claude, Codex, Antigravity, Cursor） <!-- id: 211 -->
+    - [x] 4.2 實作統一命令列入口 `cli.py`（支援 `install`, `mcp`, `ingest`, `search`, `stats`） <!-- id: 212 -->
+    - [x] 4.3 建立標準打包規格 `pyproject.toml`（支援 `pip install` 與 `uvx` 入口） <!-- id: 213 -->
+    - [x] 4.4 撰寫自動化測試 `tests/test_provisioner.py` 驗證所有 Agent 平台的檔案生成與規則正確性 <!-- id: 214 -->
+    - [x] 4.5 執行驗證測試（全數 9 項測試通過）並提交更新至 GitHub Repo <!-- id: 215 -->

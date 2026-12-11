@@ -88,9 +88,11 @@ def run_ingestion(mode: str = "all", force: bool = False, max_depth: int = 50, m
                         chunks = res.get("chunks", [])
                         links = res.get("links", [])
                         filtered = []
+                        url_scope = u.split("?")[0].rstrip("/")
                         for c in chunks:
                             text = c.get("text", "")
-                            h = hashlib.md5(text.encode()).hexdigest()
+                            # 將網址路徑（含產品與版本）納入去重雜湊，防止新版網頁與舊版共用段落時被整批過濾
+                            h = hashlib.md5(f"{url_scope}::{text}".encode()).hexdigest()
                             if h not in global_hashes:
                                 global_hashes.add(h)
                                 filtered.append(c)
@@ -134,9 +136,11 @@ def run_ingestion(mode: str = "all", force: bool = False, max_depth: int = 50, m
                                 chunks = res.get("chunks", [])
                                 links = res.get("links", [])
                                 filtered = []
+                                url_scope = u.split("?")[0].rstrip("/")
                                 for c in chunks:
                                     text = c.get("text", "")
-                                    h = hashlib.md5(text.encode()).hexdigest()
+                                    # 將網址路徑（含產品與版本）納入去重雜湊，防止新版網頁與舊版共用段落時被整批過濾
+                                    h = hashlib.md5(f"{url_scope}::{text}".encode()).hexdigest()
                                     if h not in global_hashes:
                                         global_hashes.add(h)
                                         filtered.append(c)

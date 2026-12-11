@@ -54,25 +54,25 @@ class TestUniversalCognitiveReasoning(unittest.TestCase):
     def test_cli_syntax_integrity_and_fake_command_blocking(self):
         """
         驗證公共縫隙 2：官方合法指令字典與偽指令嚴格阻斷
-        必須包含正確的 mkstoragepartition，且嚴格禁止自創的 mkpartition 與 mkquorumapp
+        必須包含 9.1.0 官方正統指令 mkpartition，且嚴格禁止幻覺指令 mkstoragepartition 與 mkquorumapp
         """
         system_prompt = prompts.ANTIGRAVITY_MASTER_SYSTEM_PROMPT
         
         # 必須包含正確官方指令
-        self.assertIn("mkstoragepartition", system_prompt, "官方指令字典中必須包含 mkstoragepartition")
+        self.assertIn("mkpartition", system_prompt, "官方指令字典中必須包含 mkpartition")
         
         # 必須明確列入嚴格禁止的假指令清單
-        self.assertIn("mkpartition", system_prompt, "禁制清單必須明確列出 mkpartition 避免幻覺")
+        self.assertIn("mkstoragepartition", system_prompt, "禁制清單必須明確列出 mkstoragepartition 避免幻覺")
         self.assertIn("mkquorumapp", system_prompt, "禁制清單必須明確列出 mkquorumapp 避免幻覺")
 
         # 驗證 Grounding Auditor 能夠檢測出偽指令
         auditor = grounding_auditor.GroundingAuditor()
-        text_with_fake = "請執行 mkpartition -name HA_Part 並使用 mkquorumapp 部署仲裁"
+        text_with_fake = "請執行 mkstoragepartition -name HA_Part 並使用 mkquorumapp 部署仲裁"
         audit_res = auditor.audit_response("test", text_with_fake)
         
         self.assertFalse(audit_res["passed"], "包含偽指令的回答必須被標記為 passed=False")
         invalid_cmds = [h.get("invalid_command") for h in audit_res.get("hallucinations", [])]
-        self.assertIn("mkpartition", invalid_cmds, "Grounding Auditor 必須識別出 mkpartition 違規")
+        self.assertIn("mkstoragepartition", invalid_cmds, "Grounding Auditor 必須識別出 mkstoragepartition 違規")
         self.assertIn("mkquorumapp", invalid_cmds, "Grounding Auditor 必須識別出 mkquorumapp 違規")
 
     def test_architecture_query_non_deflection(self):
@@ -96,21 +96,25 @@ class TestUniversalCognitiveReasoning(unittest.TestCase):
     def test_grounding_auditor_auto_correction(self):
         """
         驗證公共縫隙 4：Grounding Auditor 自動語法過濾與指令矯正
-        將輸出文本中的非法指令 (mkpartition) 自動修正為官方合法指令 (mkstoragepartition)
+        將輸出文本中的虛構/過時指令 (mkstoragepartition / lsstoragepartition) 自動修正為 9.1.0 官方合法指令 (mkpartition / lspartition)
         """
         auditor = grounding_auditor.GroundingAuditor()
-        raw_text = "請在叢集執行 mkpartition -name HA_Part 並透過 lspartition 檢查"
+        raw_text = "請在叢集執行 mkstoragepartition -name HA_Part 並透過 lsstoragepartition 檢查"
         corrected_text = auditor.sanitize_and_correct_commands(raw_text)
         
-        self.assertNotIn("mkpartition", corrected_text, "自動矯正後不得殘留偽指令 mkpartition")
-        self.assertIn("mkstoragepartition", corrected_text, "必須自動替換為官方標準指令 mkstoragepartition")
-        self.assertNotIn("lspartition", corrected_text, "自動矯正後不得殘留偽指令 lspartition")
-        self.assertIn("lsstoragepartition", corrected_text, "必須自動替換為官方標準指令 lsstoragepartition")
+        self.assertNotIn("mkstoragepartition", corrected_text, "自動矯正後不得殘留偽指令 mkstoragepartition")
+        self.assertIn("mkpartition", corrected_text, "必須自動替換為官方標準指令 mkpartition")
+        self.assertNotIn("lsstoragepartition", corrected_text, "自動矯正後不得殘留偽指令 lsstoragepartition")
+        self.assertIn("lspartition", corrected_text, "必須自動替換為官方標準指令 lspartition")
 
     def test_retrieval_diversity_and_cross_query_discrimination(self):
         """
-        驗證縫隙 1 (Seam 1)：權威紅皮書 BM25 索引、單一來源多樣性上限與跨問題區分度
+        驗證縫隙 1 (Seam 1)：權威紅皮書 BM25 索引、單一來源多樣性動態上限 (Top-3 <= 5, 其餘 <= 2) 與跨問題區分度
         """
+        def _norm_src(name: str) -> str:
+            low = (name or "").strip().lower()
+            return low[:-4] if low.endswith(".pdf") else low
+
         q1 = "客户在问有新的solution 取代3-site replication嗎? 他們最近又因為copy線路塞爆問題影響production IO"
         exp1 = ["Policy-Based Replication", "3-site replication", "journaling", "cycling", "backpressure"]
         res1 = vector_store.query_kb(q1, top_k=25, expanded_terms=exp1)
@@ -122,24 +126,34 @@ class TestUniversalCognitiveReasoning(unittest.TestCase):
         self.assertGreater(len(res1), 0, "Q1 檢索結果不應為空")
         self.assertGreater(len(res2), 0, "Q2 檢索結果不應為空")
 
-        sources1 = [r["metadata"].get("source", "") for r in res1]
-        sources2 = [r["metadata"].get("source", "") for r in res2]
+        sources1 = [_norm_src(r["metadata"].get("source", "")) for r in res1]
+        sources2 = [_norm_src(r["metadata"].get("source", "")) for r in res2]
 
-        # 1. 單一來源數量上限 (<= 2)
-        for src, cnt in Counter(sources1).items():
-            self.assertLessEqual(cnt, 2, f"Q1 來源 {src} 重複出現 {cnt} 次，超過多樣性上限 2")
-        for src, cnt in Counter(sources2).items():
-            self.assertLessEqual(cnt, 2, f"Q2 來源 {src} 重複出現 {cnt} 次，超過多樣性上限 2")
+        # 1. Top-3 核心專書動態配額 <= 5，其餘單一來源數量上限 <= 2
+        counts1 = Counter(sources1)
+        counts2 = Counter(sources2)
+        for src, cnt in counts1.items():
+            self.assertLessEqual(cnt, 5, f"Q1 來源 {src} 重複出現 {cnt} 次，超過核心專書上限 5")
+        for src, cnt in counts2.items():
+            self.assertLessEqual(cnt, 5, f"Q2 來源 {src} 重複出現 {cnt} 次，超過核心專書上限 5")
+        self.assertLessEqual(sum(1 for cnt in counts1.values() if cnt > 2), 3, "Q1 超過 2 筆的來源不應超過 3 本核心專書")
+        self.assertLessEqual(sum(1 for cnt in counts2.values() if cnt > 2), 3, "Q2 超過 2 筆的來源不應超過 3 本核心專書")
 
         # 2. 前 5 名來源集合不可完全雷同
         self.assertNotEqual(sources1[:5], sources2[:5], "不同問題的前 5 名來源不應完全相同")
 
-        # 3. Q1 應命中對應權威手冊
-        auth_q1 = {"sg248569.pdf", "redp5704.pdf", "IBM_FlashSystem_3-Site_Replication_Modernization_Architecture_Guide.pdf"}
+        # 3. Q1 應命中對應權威手冊（相容去 .pdf 後綴）
+        auth_q1 = {"sg248569", "redp5704", "ibm_flashsystem_3-site_replication_modernization_architecture_guide"}
         self.assertTrue(any(s in auth_q1 for s in sources1), f"Q1 未命中預期權威手冊，實際來源: {sources1[:10]}")
 
-        # 4. Q2 應命中對應權威手冊
-        auth_q2 = {"IBM_FlashSystem_5600_PBHA_Expansion_SOP.pdf", "sg248569.pdf"}
+        # 4. Q2 應命中對應權威手冊（相容去 .pdf 後綴）
+        auth_q2 = {
+            "ibm_flashsystem_5600_pbha_expansion_guide_official",
+            "ibm_flashsystem_5600_pbha_expansion_sop",
+            "sg248569",
+            "sg248604",
+            "fs5600_pdfguide",
+        }
         self.assertTrue(any(s in auth_q2 for s in sources2), f"Q2 未命中預期權威手冊，實際來源: {sources2[:10]}")
 
     def test_unified_four_step_structure_without_conflicting_templates(self):

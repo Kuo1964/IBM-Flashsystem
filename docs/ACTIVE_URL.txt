@@ -1,2 +1,2 @@
-PUBLIC_URL=https://erik-concluded-acids-marie.trycloudflare.com
-UPDATED_AT=Fri Nov 13 15:38:42 2026
+PUBLIC_URL=https://flashsystem.kb.gripe
+UPDATED_AT=Thu Dec 10 15:54:25 CST 2026

@@ -663,6 +663,194 @@
             border-color: var(--primary-accent);
         }
 
+        /* 審核制認證與管理員後台元件樣式 */
+        .auth-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(8, 12, 22, 0.88);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            z-index: 9999;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+        .auth-card {
+            background: rgba(18, 26, 44, 0.96);
+            border: 1px solid var(--card-border-glow);
+            border-radius: 16px;
+            padding: 1.75rem;
+            max-width: 420px;
+            width: 100%;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+        }
+        .auth-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.4rem;
+            background: rgba(15, 23, 42, 0.85);
+            padding: 0.3rem;
+            border-radius: 10px;
+            margin-bottom: 1.1rem;
+            border: 1px solid var(--card-border);
+        }
+        .auth-tab-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            padding: 0.55rem 0.75rem;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .auth-tab-btn.active {
+            background: linear-gradient(135deg, var(--primary-accent), var(--secondary-accent));
+            color: #080c16;
+            font-weight: 700;
+        }
+        .auth-field {
+            width: 100%;
+            background: #0f172a;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 10px;
+            padding: 0.7rem 0.9rem;
+            color: #fff;
+            font-size: 0.88rem;
+            outline: none;
+            margin-bottom: 0.7rem;
+            box-sizing: border-box;
+        }
+        .auth-field:focus {
+            border-color: var(--primary-accent);
+        }
+        .auth-submit-btn {
+            width: 100%;
+            background: linear-gradient(135deg, var(--primary-accent), var(--secondary-accent));
+            color: #080c16;
+            font-weight: 700;
+            border: none;
+            border-radius: 10px;
+            padding: 0.75rem;
+            font-size: 0.9rem;
+            cursor: pointer;
+            margin-top: 0.25rem;
+        }
+        .auth-msg-error {
+            display: none;
+            color: var(--danger-color);
+            font-size: 0.8rem;
+            margin-top: 0.75rem;
+            line-height: 1.45;
+            text-align: left;
+            background: rgba(239, 68, 68, 0.12);
+            border: 1px solid rgba(239, 68, 68, 0.35);
+            border-radius: 8px;
+            padding: 0.55rem 0.75rem;
+        }
+        .auth-msg-success {
+            display: none;
+            color: var(--success-color);
+            font-size: 0.8rem;
+            margin-top: 0.75rem;
+            line-height: 1.45;
+            text-align: left;
+            background: rgba(16, 185, 129, 0.12);
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            border-radius: 8px;
+            padding: 0.55rem 0.75rem;
+        }
+        .admin-modal-box {
+            background: #0d1322;
+            border: 1px solid var(--card-border-glow);
+            border-radius: 14px;
+            padding: 1.4rem;
+            width: 94%;
+            max-width: 920px;
+            max-height: 86vh;
+            overflow-y: auto;
+            box-shadow: 0 12px 44px rgba(0, 0, 0, 0.7);
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        .admin-filter-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            border-bottom: 1px solid var(--card-border);
+            padding-bottom: 0.75rem;
+        }
+        .admin-filter-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--card-border);
+            color: var(--text-muted);
+            border-radius: 8px;
+            padding: 0.4rem 0.8rem;
+            font-size: 0.8rem;
+            cursor: pointer;
+        }
+        .admin-filter-btn.active {
+            background: rgba(0, 242, 254, 0.15);
+            border-color: var(--primary-accent);
+            color: #fff;
+            font-weight: 600;
+        }
+        .status-pill {
+            display: inline-block;
+            padding: 0.15rem 0.5rem;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 600;
+        }
+        .status-pending { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
+        .status-approved { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
+        .status-rejected { background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+        .status-disabled { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.4); }
+        .admin-user-card {
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 0.85rem 1rem;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.75rem;
+        }
+        .admin-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+        }
+        .btn-mini {
+            border-radius: 6px;
+            padding: 0.32rem 0.6rem;
+            font-size: 0.74rem;
+            font-weight: 600;
+            cursor: pointer;
+            border: 1px solid transparent;
+        }
+        .btn-mini-approve { background: rgba(16, 185, 129, 0.2); color: #34d399; border-color: rgba(16, 185, 129, 0.45); }
+        .btn-mini-reject { background: rgba(239, 68, 68, 0.2); color: #f87171; border-color: rgba(239, 68, 68, 0.45); }
+        .btn-mini-warn { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border-color: rgba(245, 158, 11, 0.4); }
+        .btn-mini-neutral { background: rgba(255, 255, 255, 0.08); color: #e2e8f0; border-color: rgba(255, 255, 255, 0.18); }
+        .pending-badge {
+            display: none;
+            background: #ef4444;
+            color: #fff;
+            font-size: 0.7rem;
+            font-weight: 700;
+            padding: 0.1rem 0.45rem;
+            border-radius: 999px;
+            margin-left: 0.35rem;
+        }
+        .admin-only {
+            display: none;
+        }
+
         @media (max-width: 768px) {
             .sidebar { display: none; }
         }
@@ -677,6 +865,8 @@
             <div class="brand-title">AI 技術服務台</div>
         </div>
 
+        <div id="userProfileCard"></div>
+
         <button class="btn-new-chat" onclick="startNewSession()">
             <span>➕</span> 開新技術諮詢
         </button>
@@ -684,11 +874,15 @@
         <div class="session-list-title">歷史諮詢紀錄</div>
         <div class="session-list" id="sessionList">
             <div class="session-item active" id="defaultSessionItem">當前諮詢對話</div>
+            <div id="historySessionsList"></div>
         </div>
 
         <div class="sidebar-footer">
             <div id="statsSummary">📚 72 本手冊 · 739.5k 筆切片</div>
-            <button class="btn-export" onclick="openKeyModal()" style="background: rgba(255,255,255,0.08); border: 1px solid var(--card-border-glow); margin-bottom: 6px;">⚙️ 設定 API Key (BYOK)</button>
+            <button id="adminManageBtn" class="btn-export admin-only" onclick="openAdminModal()" style="background: rgba(0, 242, 254, 0.12); border: 1px solid var(--card-border-glow); margin-bottom: 6px;">
+                🛡️ 帳號審核管理 <span id="pendingBadge" class="pending-badge">0</span>
+            </button>
+            <button id="apiKeySettingsBtn" class="btn-export admin-only" onclick="openKeyModal()" style="background: rgba(255,255,255,0.08); border: 1px solid var(--card-border-glow); margin-bottom: 6px;">⚙️ 設定 API Key (BYOK)</button>
             <button class="btn-export" onclick="exportToPdf()" style="background: linear-gradient(135deg, #0ea5e9, #0284c7); margin-bottom: 6px;">📥 匯出 PDF 報告</button>
             <button class="btn-export" onclick="exportCurrentSession()">📋 匯出 Markdown</button>
         </div>
@@ -794,16 +988,18 @@
         let isGenerating = false;
         let cachedKeyStatus = {};
 
-        // 初始化
+        // 初始化（由下方 checkUserAuth 統一協調登入與金鑰檢查）
         window.addEventListener('DOMContentLoaded', () => {
             fetchStats();
-            loadKeySettings(false);
             marked.setOptions({ gfm: true, breaks: true });
         });
 
         async function loadKeySettings(shouldOpenIfEmpty = false) {
+            if (!authToken || !currentUser || currentUser.role !== 'admin') return;
             try {
-                const res = await fetch('/api/settings/keys');
+                const res = await fetch('/api/settings/keys', {
+                    headers: { 'Authorization': 'Bearer ' + authToken }
+                });
                 if (res.ok) {
                     cachedKeyStatus = await res.json();
                     const provider = cachedKeyStatus.active_provider || 'gemini';
@@ -868,7 +1064,10 @@
             try {
                 const res = await fetch('/api/settings/keys', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + (authToken || '')
+                    },
                     body: JSON.stringify({
                         provider: provider,
                         api_key: apiKey,
@@ -952,52 +1151,20 @@
             }
         }
 
-        let portalPinToken = localStorage.getItem('fs_portal_pin_token') || '';
-
-        // 頁面初始化檢查 PIN Token
-        window.addEventListener('DOMContentLoaded', () => {
-            fetchStats();
-            if (!portalPinToken) {
-                document.getElementById('portalPinModal').style.display = 'flex';
-            }
-        });
-
-        async function submitPinAuth(e) {
-            if (e) e.preventDefault();
-            const pinInput = document.getElementById('pinCodeInput');
-            const pinVal = pinInput.value.trim();
-            const errDiv = document.getElementById('pinAuthError');
-            errDiv.style.display = 'none';
-
-            try {
-                const res = await fetch('/api/auth/verify', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ pin: pinVal })
-                });
-                const data = await res.json();
-                if (res.ok && data.token) {
-                    portalPinToken = data.token;
-                    localStorage.setItem('fs_portal_pin_token', portalPinToken);
-                    document.getElementById('portalPinModal').style.display = 'none';
-                } else {
-                    errDiv.innerText = data.detail || 'PIN 碼錯誤，請重新輸入';
-                    errDiv.style.display = 'block';
-                }
-            } catch (err) {
-                errDiv.innerText = '無法連線至後端驗證服務';
-                errDiv.style.display = 'block';
-            }
-        }
-
-        function resetPinAuth() {
+        function handleAuthExpired() {
+            localStorage.removeItem('flashsystem_auth_token');
             localStorage.removeItem('fs_portal_pin_token');
-            portalPinToken = '';
-            document.getElementById('portalPinModal').style.display = 'flex';
+            authToken = null;
+            currentUser = null;
+            showAuthModal('登入憑證已失效或帳號狀態變更，請重新登入。');
         }
 
         async function handleSendMessage() {
             if (isGenerating) return;
+            if (!authToken) {
+                showAuthModal('請先使用已核准的個人帳號登入後再提問。');
+                return;
+            }
             const inputElem = document.getElementById('chatInput');
             const queryText = inputElem.value.trim();
             if (!queryText) return;
@@ -1041,7 +1208,7 @@
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'Authorization': 'Bearer ' + (portalPinToken || '8888')
+                        'Authorization': 'Bearer ' + authToken
                     },
                     body: JSON.stringify({
                         query: queryText,
@@ -1052,8 +1219,8 @@
                 });
 
                 if (res.status === 401) {
-                    resetPinAuth();
-                    throw new Error('授權憑證過期或 PIN 碼錯誤，請重新輸入 PIN 碼！');
+                    handleAuthExpired();
+                    throw new Error('登入憑證已過期或帳號已停用，請重新登入！');
                 }
 
                 if (!res.ok) {
@@ -1245,13 +1412,20 @@
             try {
                 const res = await fetch('/api/query/section', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + (authToken || '')
+                    },
                     body: JSON.stringify({
                         cache_id: cacheId,
                         section_index: sectionIdx,
                         session_id: currentSessionId
                     })
                 });
+                if (res.status === 401) {
+                    handleAuthExpired();
+                    return;
+                }
 
                 if (res.ok) {
                     const data = await res.json();
@@ -1472,14 +1646,14 @@
         }
 
         // ==========================================
-        // 🛡️ Auto-Provisioning 使用者認證與歷史會話管理
+        // 🛡️ 審核制安全認證、改密碼與管理員（john）後台
         // ==========================================
         let currentUser = null;
         let authToken = localStorage.getItem('flashsystem_auth_token');
+        let adminUsersCache = [];
+        let currentAdminTab = 'pending';
 
         window.addEventListener('DOMContentLoaded', () => {
-            fetchStats();
-            marked.setOptions({ gfm: true, breaks: true });
             checkUserAuth();
         });
 
@@ -1495,26 +1669,66 @@
                 if (res.ok) {
                     const data = await res.json();
                     currentUser = data.user;
+                    document.getElementById('portalPinModal').style.display = 'none';
                     updateUserUI();
                     loadUserSessions();
+                    if (currentUser.role === 'admin') {
+                        loadKeySettings(false);
+                        refreshAdminPendingBadge();
+                    }
                 } else {
-                    showAuthModal();
+                    localStorage.removeItem('flashsystem_auth_token');
+                    authToken = null;
+                    showAuthModal('登入憑證已失效或帳號狀態變更，請重新登入。');
                 }
             } catch (e) {
                 showAuthModal();
             }
         }
 
-        function showAuthModal() {
-            document.getElementById('portalPinModal').style.display = 'flex';
+        function showAuthModal(noticeMsg = '') {
+            const modal = document.getElementById('portalPinModal');
+            if (modal) modal.style.display = 'flex';
+            switchAuthTab('login');
+            const errDiv = document.getElementById('pinAuthError');
+            if (noticeMsg && errDiv) {
+                errDiv.innerText = noticeMsg;
+                errDiv.style.display = 'block';
+            }
+        }
+
+        function switchAuthTab(tabName) {
+            const loginForm = document.getElementById('loginForm');
+            const registerForm = document.getElementById('registerForm');
+            const tabLogin = document.getElementById('tabBtnLogin');
+            const tabReg = document.getElementById('tabBtnRegister');
+            const errDiv = document.getElementById('pinAuthError');
+            const okDiv = document.getElementById('authSuccessMsg');
+
+            if (errDiv) errDiv.style.display = 'none';
+            if (okDiv) okDiv.style.display = 'none';
+
+            if (tabName === 'register') {
+                loginForm.style.display = 'none';
+                registerForm.style.display = 'block';
+                tabLogin.classList.remove('active');
+                tabReg.classList.add('active');
+            } else {
+                loginForm.style.display = 'block';
+                registerForm.style.display = 'none';
+                tabLogin.classList.add('active');
+                tabReg.classList.remove('active');
+            }
         }
 
         async function submitUserAuth(e) {
             e.preventDefault();
             const username = document.getElementById('usernameInput').value.trim();
-            const password = document.getElementById('passwordInput').value.trim();
+            const password = document.getElementById('passwordInput').value;
             const errorDiv = document.getElementById('pinAuthError');
+            const okDiv = document.getElementById('authSuccessMsg');
             errorDiv.style.display = 'none';
+            okDiv.style.display = 'none';
 
             try {
                 const res = await fetch('/api/auth/login', {
@@ -1530,8 +1744,62 @@
                     document.getElementById('portalPinModal').style.display = 'none';
                     updateUserUI();
                     loadUserSessions();
+                    if (currentUser.role === 'admin') {
+                        loadKeySettings(false);
+                        refreshAdminPendingBadge();
+                    }
                 } else {
-                    errorDiv.innerText = data.detail || '登入失敗，請檢查工號與密碼';
+                    errorDiv.innerText = data.detail || '登入失敗，請檢查帳號與密碼';
+                    errorDiv.style.display = 'block';
+                }
+            } catch (err) {
+                errorDiv.innerText = '網路連線異常，請稍後再試';
+                errorDiv.style.display = 'block';
+            }
+        }
+
+        async function submitUserRegister(e) {
+            e.preventDefault();
+            const username = document.getElementById('regUsernameInput').value.trim();
+            const displayName = document.getElementById('regDisplayNameInput').value.trim();
+            const password = document.getElementById('regPasswordInput').value;
+            const confirmPwd = document.getElementById('regConfirmPasswordInput').value;
+            const applyReason = document.getElementById('regReasonInput').value.trim();
+            const errorDiv = document.getElementById('pinAuthError');
+            const okDiv = document.getElementById('authSuccessMsg');
+
+            errorDiv.style.display = 'none';
+            okDiv.style.display = 'none';
+
+            if (password.length < 8) {
+                errorDiv.innerText = '密碼長度至少須為 8 個字元';
+                errorDiv.style.display = 'block';
+                return;
+            }
+            if (password !== confirmPwd) {
+                errorDiv.innerText = '兩次輸入的密碼不一致，請重新確認';
+                errorDiv.style.display = 'block';
+                return;
+            }
+
+            try {
+                const res = await fetch('/api/auth/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        username,
+                        password,
+                        display_name: displayName,
+                        apply_reason: applyReason
+                    })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    okDiv.innerText = '✅ ' + (data.message || '註冊申請已送出，請等待管理員 john 審核通過。');
+                    okDiv.style.display = 'block';
+                    document.getElementById('registerForm').reset();
+                } else {
+                    errorDiv.innerText = data.detail || '註冊申請失敗';
                     errorDiv.style.display = 'block';
                 }
             } catch (err) {
@@ -1542,22 +1810,32 @@
 
         function updateUserUI() {
             if (!currentUser) return;
+            const isAdmin = currentUser.role === 'admin';
+
+            // 顯示或隱藏管理員專屬按鈕
+            document.querySelectorAll('.admin-only').forEach(el => {
+                el.style.display = isAdmin ? 'block' : 'none';
+            });
+
             const userProfile = document.getElementById('userProfileCard');
             if (userProfile) {
                 userProfile.innerHTML = `
-                    <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.6rem 0.8rem; background: rgba(0,242,254,0.06); border: 1px solid rgba(0,242,254,0.2); border-radius: 10px; margin-bottom: 0.75rem;">
-                        <div style="display: flex; align-items: center; gap: 0.5rem; overflow: hidden;">
-                            <div style="width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #00f2fe, #4facfe); color: #000; font-weight: bold; display: flex; align-items: center; justify-content: center; font-size: 12px;">
-                                ${currentUser.username.substring(0, 2).toUpperCase()}
-                            </div>
-                            <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                                <div style="font-size: 0.8rem; font-weight: 700; color: #fff;">${escapeHtml(currentUser.username)}</div>
-                                <div style="font-size: 0.65rem; color: #00f2fe; text-transform: uppercase;">${currentUser.role}</div>
+                    <div style="display: flex; flex-direction: column; gap: 0.45rem; padding: 0.65rem 0.8rem; background: rgba(0,242,254,0.06); border: 1px solid rgba(0,242,254,0.2); border-radius: 10px; margin-bottom: 0.75rem;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.4rem;">
+                            <div style="display: flex; align-items: center; gap: 0.5rem; overflow: hidden;">
+                                <div style="width: 28px; height: 28px; flex-shrink: 0; border-radius: 50%; background: linear-gradient(135deg, #00f2fe, #4facfe); color: #000; font-weight: bold; display: flex; align-items: center; justify-content: center; font-size: 12px;">
+                                    ${escapeHtml(currentUser.username.substring(0, 2).toUpperCase())}
+                                </div>
+                                <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                    <div style="font-size: 0.8rem; font-weight: 700; color: #fff;">${escapeHtml(currentUser.display_name || currentUser.username)}</div>
+                                    <div style="font-size: 0.65rem; color: #00f2fe; text-transform: uppercase;">${isAdmin ? 'ADMIN · 最高管理員' : 'ENGINEER'}</div>
+                                </div>
                             </div>
                         </div>
-                        <button onclick="logoutUser()" style="background: transparent; border: 1px solid rgba(255,255,255,0.2); color: #94a3b8; border-radius: 6px; padding: 0.2rem 0.4rem; font-size: 0.65rem; cursor: pointer;">
-                            登出
-                        </button>
+                        <div style="display: flex; gap: 0.4rem;">
+                            <button onclick="openChangePasswordModal()" class="btn-mini btn-mini-neutral" style="flex: 1;">🔑 改密碼</button>
+                            <button onclick="logoutUser()" class="btn-mini btn-mini-neutral" style="flex: 1;">登出</button>
+                        </div>
                     </div>
                 `;
             }
@@ -1565,9 +1843,323 @@
 
         function logoutUser() {
             localStorage.removeItem('flashsystem_auth_token');
+            localStorage.removeItem('fs_portal_pin_token');
             authToken = null;
             currentUser = null;
             location.reload();
+        }
+
+        // ---- 自行修改密碼 ----
+        function openChangePasswordModal() {
+            document.getElementById('changePasswordForm').reset();
+            document.getElementById('changePwdError').style.display = 'none';
+            document.getElementById('changePwdSuccess').style.display = 'none';
+            document.getElementById('changePasswordModal').style.display = 'flex';
+        }
+
+        function closeChangePasswordModal() {
+            document.getElementById('changePasswordModal').style.display = 'none';
+        }
+
+        async function submitChangePassword(e) {
+            e.preventDefault();
+            const oldPassword = document.getElementById('oldPasswordInput').value;
+            const newPassword = document.getElementById('newPasswordInput').value;
+            const confirmPassword = document.getElementById('confirmNewPasswordInput').value;
+            const errDiv = document.getElementById('changePwdError');
+            const okDiv = document.getElementById('changePwdSuccess');
+            errDiv.style.display = 'none';
+            okDiv.style.display = 'none';
+
+            if (newPassword.length < 8) {
+                errDiv.innerText = '新密碼長度至少須為 8 個字元';
+                errDiv.style.display = 'block';
+                return;
+            }
+            if (newPassword !== confirmPassword) {
+                errDiv.innerText = '兩次輸入的新密碼不一致';
+                errDiv.style.display = 'block';
+                return;
+            }
+
+            try {
+                const res = await fetch('/api/auth/change-password', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + (authToken || '')
+                    },
+                    body: JSON.stringify({ old_password: oldPassword, new_password: newPassword })
+                });
+                const data = await res.json();
+                if (res.ok && data.token) {
+                    authToken = data.token;
+                    localStorage.setItem('flashsystem_auth_token', authToken);
+                    okDiv.innerText = '✅ ' + (data.message || '密碼已更新！');
+                    okDiv.style.display = 'block';
+                    setTimeout(() => closeChangePasswordModal(), 1200);
+                } else {
+                    errDiv.innerText = data.detail || '修改密碼失敗';
+                    errDiv.style.display = 'block';
+                }
+            } catch (err) {
+                errDiv.innerText = '網路錯誤：' + err.message;
+                errDiv.style.display = 'block';
+            }
+        }
+
+        // ---- 管理員（john）帳號審核後台 ----
+        async function refreshAdminPendingBadge() {
+            if (!authToken || !currentUser || currentUser.role !== 'admin') return;
+            try {
+                const res = await fetch('/api/admin/users', {
+                    headers: { 'Authorization': 'Bearer ' + authToken }
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                adminUsersCache = data.users || [];
+                const badge = document.getElementById('pendingBadge');
+                if (badge) {
+                    const cnt = data.pending_count || 0;
+                    badge.innerText = cnt;
+                    badge.style.display = cnt > 0 ? 'inline-block' : 'none';
+                }
+            } catch (e) {
+                console.warn('無法更新待審核徽章', e);
+            }
+        }
+
+        async function openAdminModal() {
+            if (!currentUser || currentUser.role !== 'admin') return;
+            document.getElementById('adminModal').style.display = 'flex';
+            await loadAdminPanelData();
+        }
+
+        function closeAdminModal() {
+            document.getElementById('adminModal').style.display = 'none';
+        }
+
+        function switchAdminTab(tab) {
+            currentAdminTab = tab;
+            document.querySelectorAll('.admin-filter-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.tab === tab);
+            });
+            if (tab === 'audit') {
+                loadAdminAuditLogs();
+            } else {
+                renderAdminUsers();
+            }
+        }
+
+        async function loadAdminPanelData() {
+            const container = document.getElementById('adminContentArea');
+            container.innerHTML = '<div style="color: var(--text-muted); text-align: center; padding: 1.5rem;">載入中...</div>';
+            try {
+                const res = await fetch('/api/admin/users', {
+                    headers: { 'Authorization': 'Bearer ' + authToken }
+                });
+                if (res.status === 401) {
+                    handleAuthExpired();
+                    return;
+                }
+                const data = await res.json();
+                adminUsersCache = data.users || [];
+                const badge = document.getElementById('pendingBadge');
+                if (badge) {
+                    const cnt = data.pending_count || 0;
+                    badge.innerText = cnt;
+                    badge.style.display = cnt > 0 ? 'inline-block' : 'none';
+                }
+                const pendingTabCount = document.getElementById('adminPendingTabCount');
+                if (pendingTabCount) pendingTabCount.innerText = data.pending_count || 0;
+
+                if (currentAdminTab === 'audit') {
+                    await loadAdminAuditLogs();
+                } else {
+                    renderAdminUsers();
+                }
+            } catch (e) {
+                container.innerHTML = '<div style="color: var(--danger-color); padding: 1rem;">載入帳號清單失敗</div>';
+            }
+        }
+
+        function formatStatusPill(status) {
+            const labels = {
+                pending: '待審核',
+                approved: '已核准',
+                rejected: '已拒絕',
+                disabled: '已停權'
+            };
+            const cls = 'status-' + (labels[status] ? status : 'disabled');
+            return `<span class="status-pill ${cls}">${labels[status] || status}</span>`;
+        }
+
+        function formatUtcToLocal(ts) {
+            if (!ts) return '尚未登入';
+            const iso = ts.includes('T') ? ts : ts.replace(' ', 'T') + 'Z';
+            const d = new Date(iso);
+            return isNaN(d.getTime()) ? ts : d.toLocaleString('zh-TW', { hour12: false });
+        }
+
+        function renderAdminUsers() {
+            const container = document.getElementById('adminContentArea');
+            let filtered = adminUsersCache;
+            if (currentAdminTab === 'pending') {
+                filtered = adminUsersCache.filter(u => u.status === 'pending');
+            } else if (currentAdminTab === 'rejected') {
+                filtered = adminUsersCache.filter(u => u.status === 'rejected');
+            }
+
+            if (filtered.length === 0) {
+                container.innerHTML = '<div style="color: var(--text-muted); text-align: center; padding: 2rem;">目前此分類沒有任何帳號資料</div>';
+                return;
+            }
+
+            container.innerHTML = filtered.map(u => {
+                const actionButtons = [];
+                if (!u.is_primary_admin) {
+                    if (u.status === 'pending' || u.status === 'rejected') {
+                        actionButtons.push(`<button class="btn-mini btn-mini-approve" onclick="adminApproveUser(${u.user_id}, '${escapeHtml(u.username)}')">✅ 核准</button>`);
+                    }
+                    if (u.status === 'pending') {
+                        actionButtons.push(`<button class="btn-mini btn-mini-reject" onclick="adminRejectUser(${u.user_id}, '${escapeHtml(u.username)}')">❌ 拒絕</button>`);
+                    }
+                    if (u.status === 'approved') {
+                        actionButtons.push(`<button class="btn-mini btn-mini-warn" onclick="adminToggleStatus(${u.user_id}, 'disabled', '${escapeHtml(u.username)}')">🚫 停權</button>`);
+                    }
+                    if (u.status === 'disabled') {
+                        actionButtons.push(`<button class="btn-mini btn-mini-approve" onclick="adminToggleStatus(${u.user_id}, 'approved', '${escapeHtml(u.username)}')">🔓 恢復啟用</button>`);
+                    }
+                    actionButtons.push(`<button class="btn-mini btn-mini-neutral" onclick="adminResetUserPwd(${u.user_id}, '${escapeHtml(u.username)}')">🔑 重設密碼</button>`);
+                    actionButtons.push(`<button class="btn-mini btn-mini-reject" onclick="adminDeleteUser(${u.user_id}, '${escapeHtml(u.username)}')">🗑️ 刪除</button>`);
+                } else {
+                    actionButtons.push('<span style="font-size: 0.72rem; color: var(--primary-accent);">🛡️ 受保護最高管理員</span>');
+                }
+
+                const reasonHtml = u.apply_reason
+                    ? `<div style="font-size: 0.74rem; color: #cbd5e1; margin-top: 0.25rem;">申請理由：${escapeHtml(u.apply_reason)}</div>`
+                    : '';
+                const noteHtml = u.review_note
+                    ? `<div style="font-size: 0.74rem; color: #fbbf24; margin-top: 0.2rem;">審核備註：${escapeHtml(u.review_note)}</div>`
+                    : '';
+
+                return `
+                    <div class="admin-user-card">
+                        <div>
+                            <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                                <strong style="color: #fff; font-size: 0.92rem;">${escapeHtml(u.username)}</strong>
+                                <span style="color: var(--text-muted); font-size: 0.78rem;">(${escapeHtml(u.display_name || u.username)})</span>
+                                ${formatStatusPill(u.status)}
+                            </div>
+                            <div style="font-size: 0.73rem; color: var(--text-muted); margin-top: 0.3rem;">
+                                建立：${formatUtcToLocal(u.created_at)} · 最後登入：${formatUtcToLocal(u.last_login)} · 提問：${u.query_count || 0} 次
+                            </div>
+                            ${reasonHtml}
+                            ${noteHtml}
+                        </div>
+                        <div class="admin-actions">
+                            ${actionButtons.join('')}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function loadAdminAuditLogs() {
+            const container = document.getElementById('adminContentArea');
+            container.innerHTML = '<div style="color: var(--text-muted); text-align: center; padding: 1.5rem;">載入審計日誌中...</div>';
+            try {
+                const res = await fetch('/api/admin/audit-logs?limit=80', {
+                    headers: { 'Authorization': 'Bearer ' + authToken }
+                });
+                const data = await res.json();
+                const logs = data.logs || [];
+                if (logs.length === 0) {
+                    container.innerHTML = '<div style="color: var(--text-muted); text-align: center; padding: 2rem;">暫無審計紀錄</div>';
+                    return;
+                }
+                container.innerHTML = logs.map(l => `
+                    <div class="admin-user-card" style="padding: 0.65rem 0.9rem;">
+                        <div>
+                            <div style="font-size: 0.8rem; color: #f8fafc;">
+                                <strong style="color: var(--primary-accent);">[${escapeHtml(l.action)}]</strong>
+                                ${escapeHtml(l.actor_username)} → ${escapeHtml(l.target_username)}
+                            </div>
+                            <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 0.2rem;">${escapeHtml(l.detail || '')}</div>
+                        </div>
+                        <div style="font-size: 0.72rem; color: var(--text-muted);">${formatUtcToLocal(l.created_at)}</div>
+                    </div>
+                `).join('');
+            } catch (e) {
+                container.innerHTML = '<div style="color: var(--danger-color); padding: 1rem;">載入審計日誌失敗</div>';
+            }
+        }
+
+        async function adminApproveUser(userId, username) {
+            if (!confirm(`確定要核准帳號「${username}」進入系統嗎？`)) return;
+            const res = await fetch(`/api/admin/users/${userId}/approve`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken },
+                body: JSON.stringify({ review_note: '' })
+            });
+            const data = await res.json();
+            if (!res.ok) alert(data.detail || '核准失敗');
+            await loadAdminPanelData();
+        }
+
+        async function adminRejectUser(userId, username) {
+            const note = prompt(`確定要拒絕帳號「${username}」的申請？\n（可選填拒絕理由，留空直接按確定）`, '');
+            if (note === null) return;
+            const res = await fetch(`/api/admin/users/${userId}/reject`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken },
+                body: JSON.stringify({ review_note: note })
+            });
+            const data = await res.json();
+            if (!res.ok) alert(data.detail || '拒絕失敗');
+            await loadAdminPanelData();
+        }
+
+        async function adminToggleStatus(userId, newStatus, username) {
+            const label = newStatus === 'disabled' ? '停權' : '恢復啟用';
+            const note = prompt(`確定要將帳號「${username}」${label}嗎？\n（可選填備註）`, '');
+            if (note === null) return;
+            const res = await fetch(`/api/admin/users/${userId}/status`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken },
+                body: JSON.stringify({ status: newStatus, review_note: note })
+            });
+            const data = await res.json();
+            if (!res.ok) alert(data.detail || '狀態變更失敗');
+            await loadAdminPanelData();
+        }
+
+        async function adminResetUserPwd(userId, username) {
+            const newPassword = prompt(`請為帳號「${username}」輸入新的臨時密碼（至少 8 碼）：`);
+            if (!newPassword) return;
+            if (newPassword.length < 8) {
+                alert('密碼長度至少須為 8 個字元');
+                return;
+            }
+            const res = await fetch(`/api/admin/users/${userId}/reset-password`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken },
+                body: JSON.stringify({ new_password: newPassword })
+            });
+            const data = await res.json();
+            alert(res.ok ? ('✅ ' + data.message) : ('❌ ' + (data.detail || '重設失敗')));
+            await loadAdminPanelData();
+        }
+
+        async function adminDeleteUser(userId, username) {
+            if (!confirm(`⚠️ 確定要永久刪除帳號「${username}」及其對話紀錄嗎？刪除後對方可重新註冊申請。`)) return;
+            const res = await fetch(`/api/admin/users/${userId}`, {
+                method: 'DELETE',
+                headers: { 'Authorization': 'Bearer ' + authToken }
+            });
+            const data = await res.json();
+            if (!res.ok) alert(data.detail || '刪除失敗');
+            await loadAdminPanelData();
         }
 
         async function loadUserSessions() {
@@ -1659,41 +2251,84 @@
         }
     </script>
 
-    <!-- 🛡️ 工程師個人登入與 Auto-Provisioning 對話框 -->
-    <div id="portalPinModal" style="display: none; position: fixed; inset: 0; background: rgba(8,12,22,0.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); z-index: 9999; align-items: center; justify-content: center; padding: 1rem;">
-        <div style="background: rgba(18,26,44,0.95); border: 1px solid rgba(0,242,254,0.3); border-radius: 16px; padding: 2rem; max-width: 380px; width: 100%; box-shadow: 0 20px 50px rgba(0,0,0,0.6); text-align: center;">
-            <div style="width: 48px; height: 48px; border-radius: 12px; background: rgba(0,242,254,0.15); border: 1px solid rgba(0,242,254,0.4); color: #00f2fe; display: flex; align-items: center; justify-content: center; font-size: 20px; margin: 0 auto 1rem;">
-                👤
+    <!-- 🛡️ 安全登入與註冊審核申請對話框 -->
+    <div id="portalPinModal" class="auth-overlay">
+        <div class="auth-card">
+            <div style="text-align: center; margin-bottom: 1rem;">
+                <div style="width: 46px; height: 46px; border-radius: 12px; background: rgba(0,242,254,0.15); border: 1px solid rgba(0,242,254,0.4); color: var(--primary-accent); display: flex; align-items: center; justify-content: center; font-size: 20px; margin: 0 auto 0.75rem;">
+                    🛡️
+                </div>
+                <h3 style="color: #f8fafc; font-size: 1.15rem; font-weight: 700; margin-bottom: 0.35rem; font-family: 'Outfit', sans-serif;">IBM FlashSystem 專家系統</h3>
+                <p style="color: var(--text-muted); font-size: 0.78rem; line-height: 1.45;">
+                    僅限經管理員 <strong style="color: var(--primary-accent);">john</strong> 核准之人員存取
+                </p>
             </div>
-            <h3 style="color: #f8fafc; font-size: 18px; font-weight: 700; margin-bottom: 0.5rem; font-family: 'Outfit', sans-serif;">儲存維運工程師登入</h3>
-            <p style="color: #94a3b8; font-size: 12px; line-height: 1.5; margin-bottom: 1.5rem;">
-                輸入您的工號/姓名與密碼即可登入。<br><span style="color: #00f2fe;">✨ 首次登入將自動為您建立專屬帳號與歷史空間！</span>
-            </p>
-            <form onsubmit="submitUserAuth(event)">
-                <input 
-                    type="text" 
-                    id="usernameInput" 
-                    placeholder="請輸入工號或姓名 (如 John / E1008)" 
-                    maxlength="30"
-                    style="width: 100%; background: #0f172a; border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 0.75rem 1rem; color: #fff; font-size: 14px; outline: none; margin-bottom: 0.75rem;"
-                    required
-                >
-                <input 
-                    type="password" 
-                    id="passwordInput" 
-                    placeholder="請輸入密碼 (首次自訂，後續以此登入)" 
-                    maxlength="30"
-                    style="width: 100%; background: #0f172a; border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 0.75rem 1rem; color: #fff; font-size: 14px; outline: none; margin-bottom: 1.25rem;"
-                    required
-                >
-                <button 
-                    type="submit" 
-                    style="width: 100%; background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%); color: #080c16; font-weight: 700; border: none; border-radius: 10px; padding: 0.75rem; font-size: 14px; cursor: pointer; transition: all 0.2s; box-shadow: 0 4px 15px rgba(0,242,254,0.3);"
-                >
-                    進入專家系統
-                </button>
-                <div id="pinAuthError" style="display: none; color: #ff5252; font-size: 12px; margin-top: 0.75rem;"></div>
+
+            <div class="auth-tabs">
+                <button type="button" id="tabBtnLogin" class="auth-tab-btn active" onclick="switchAuthTab('login')">登入系統</button>
+                <button type="button" id="tabBtnRegister" class="auth-tab-btn" onclick="switchAuthTab('register')">申請註冊</button>
+            </div>
+
+            <form id="loginForm" onsubmit="submitUserAuth(event)">
+                <input type="text" id="usernameInput" class="auth-field" placeholder="帳號 / 工號 (如 john)" maxlength="40" required>
+                <input type="password" id="passwordInput" class="auth-field" placeholder="請輸入密碼" maxlength="64" required>
+                <button type="submit" class="auth-submit-btn">安全登入</button>
             </form>
+
+            <form id="registerForm" onsubmit="submitUserRegister(event)" style="display: none;">
+                <input type="text" id="regUsernameInput" class="auth-field" placeholder="欲申請之帳號 / 工號 (必填)" maxlength="40" required>
+                <input type="text" id="regDisplayNameInput" class="auth-field" placeholder="姓名 / 顯示名稱 (選填)" maxlength="40">
+                <input type="password" id="regPasswordInput" class="auth-field" placeholder="設定密碼 (至少 8 個字元)" minlength="8" maxlength="64" required>
+                <input type="password" id="regConfirmPasswordInput" class="auth-field" placeholder="再次確認密碼" minlength="8" maxlength="64" required>
+                <input type="text" id="regReasonInput" class="auth-field" placeholder="部門或申請理由 (選填，供 john 審核參考)" maxlength="120">
+                <button type="submit" class="auth-submit-btn">提交註冊申請</button>
+            </form>
+
+            <div id="pinAuthError" class="auth-msg-error"></div>
+            <div id="authSuccessMsg" class="auth-msg-success"></div>
+        </div>
+    </div>
+
+    <!-- 🔑 使用者自行修改密碼視窗 -->
+    <div id="changePasswordModal" class="modal" style="display: none;" onclick="closeChangePasswordModal()">
+        <div class="key-modal-box" onclick="event.stopPropagation()">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h3 style="font-family: 'Outfit', sans-serif; font-size: 1.05rem; color: var(--primary-accent);">🔑 修改個人密碼</h3>
+                <button onclick="closeChangePasswordModal()" style="background: none; border: none; color: var(--text-muted); font-size: 1.2rem; cursor: pointer;">✕</button>
+            </div>
+            <form id="changePasswordForm" onsubmit="submitChangePassword(event)">
+                <input type="password" id="oldPasswordInput" class="auth-field" placeholder="目前密碼" required>
+                <input type="password" id="newPasswordInput" class="auth-field" placeholder="新密碼（至少 8 個字元）" minlength="8" required>
+                <input type="password" id="confirmNewPasswordInput" class="auth-field" placeholder="再次確認新密碼" minlength="8" required>
+                <button type="submit" class="auth-submit-btn">更新密碼</button>
+            </form>
+            <div id="changePwdError" class="auth-msg-error"></div>
+            <div id="changePwdSuccess" class="auth-msg-success"></div>
+        </div>
+    </div>
+
+    <!-- 🛡️ 管理員（john）帳號審核與安全管理後台 -->
+    <div id="adminModal" class="modal" style="display: none;" onclick="closeAdminModal()">
+        <div class="admin-modal-box" onclick="event.stopPropagation()">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <div>
+                    <h3 style="font-family: 'Outfit', sans-serif; font-size: 1.15rem; color: var(--primary-accent);">🛡️ 帳號審核與安全管理後台</h3>
+                    <p style="font-size: 0.76rem; color: var(--text-muted); margin-top: 0.2rem;">管理員 john 專屬 · 停權或重設密碼將立即使對方既有登入憑證失效</p>
+                </div>
+                <button onclick="closeAdminModal()" style="background: none; border: none; color: var(--text-muted); font-size: 1.3rem; cursor: pointer;">✕</button>
+            </div>
+
+            <div class="admin-filter-bar">
+                <button type="button" class="admin-filter-btn active" data-tab="pending" onclick="switchAdminTab('pending')">
+                    ⏳ 待審核 (<span id="adminPendingTabCount">0</span>)
+                </button>
+                <button type="button" class="admin-filter-btn" data-tab="all" onclick="switchAdminTab('all')">👥 全部帳號</button>
+                <button type="button" class="admin-filter-btn" data-tab="rejected" onclick="switchAdminTab('rejected')">❌ 已拒絕</button>
+                <button type="button" class="admin-filter-btn" data-tab="audit" onclick="switchAdminTab('audit')">📜 審計日誌</button>
+                <button type="button" class="admin-filter-btn" style="margin-left: auto;" onclick="loadAdminPanelData()">🔄 重新整理</button>
+            </div>
+
+            <div id="adminContentArea" style="display: flex; flex-direction: column; gap: 0.65rem;"></div>
         </div>
     </div>
 </body>
