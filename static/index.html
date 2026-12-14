@@ -2,7 +2,15 @@
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#080c16">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="FlashSystem AI">
+    <meta name="mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" type="image/svg+xml" href="/app-icon.svg">
+    <link rel="apple-touch-icon" href="/app-icon.svg">
     <title>IBM FlashSystem 企業級 AI 技術客服服務台 · Service Desk</title>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -40,8 +48,10 @@
                 radial-gradient(at 100% 100%, rgba(0, 242, 254, 0.08) 0px, transparent 40%);
             color: var(--text-main);
             height: 100vh;
+            height: 100dvh;
             display: flex;
             overflow: hidden;
+            -webkit-tap-highlight-color: transparent;
         }
 
         /* Sidebar */
@@ -181,6 +191,8 @@
             display: flex;
             flex-direction: column;
             height: 100vh;
+            height: 100dvh;
+            min-width: 0;
             overflow: hidden;
             position: relative;
         }
@@ -851,17 +863,375 @@
             display: none;
         }
 
+        /* ===== 跨裝置自動偵測介面與手機專屬樣式 (PROTOTYPE) ===== */
+        .mobile-only-btn {
+            display: none;
+        }
+
+        .drawer-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(2, 6, 15, 0.72);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            z-index: 50;
+            opacity: 0;
+            transition: opacity 0.25s ease;
+        }
+
+        .drawer-backdrop.open {
+            display: block;
+            opacity: 1;
+        }
+
+        .sidebar-header-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+
+        .drawer-close-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid var(--card-border);
+            color: var(--text-main);
+            font-size: 1.05rem;
+            cursor: pointer;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .chat-header-left {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            min-width: 0;
+            flex: 1;
+        }
+
+        .chat-header-right {
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            flex-shrink: 0;
+        }
+
+        .header-icon-btn {
+            width: 40px;
+            height: 40px;
+            min-width: 40px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid var(--card-border);
+            color: var(--text-main);
+            font-size: 1.2rem;
+            font-weight: 700;
+            cursor: pointer;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            transition: background 0.2s, border-color 0.2s;
+        }
+
+        .header-icon-btn:active {
+            background: rgba(0, 242, 254, 0.18);
+            border-color: var(--primary-accent);
+        }
+
+        .header-new-chat-btn {
+            background: linear-gradient(135deg, rgba(79, 172, 254, 0.22), rgba(0, 242, 254, 0.22));
+            border-color: rgba(0, 242, 254, 0.4);
+            color: var(--primary-accent);
+        }
+
+        .device-mode-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.2rem 0.6rem;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 600;
+            background: rgba(0, 242, 254, 0.1);
+            border: 1px solid rgba(0, 242, 254, 0.28);
+            color: var(--primary-accent);
+            white-space: nowrap;
+        }
+
+        /* 寬版表格預設保護：避免撐破氣泡 */
+        .bubble table {
+            display: block;
+            width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            border-collapse: collapse;
+            margin: 0.85rem 0;
+        }
+
+        .bubble th, .bubble td {
+            border: 1px solid var(--card-border);
+            padding: 0.45rem 0.65rem;
+            text-align: left;
+            font-size: 0.85rem;
+        }
+
+        .bubble th {
+            background: rgba(0, 242, 254, 0.08);
+            color: var(--primary-accent);
+            white-space: nowrap;
+        }
+
+        /* 手機專屬介面：由自動偵測 html[data-device="mobile"] 與窄屏媒體查詢雙重驅動 */
+        html[data-device="mobile"] .mobile-only-btn {
+            display: inline-flex;
+        }
+
+        html[data-device="mobile"] .sidebar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            width: min(84vw, 310px);
+            max-width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            transform: translateX(-104%);
+            transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+            z-index: 60;
+            padding-top: max(1rem, env(safe-area-inset-top));
+            padding-bottom: max(1rem, env(safe-area-inset-bottom));
+            padding-left: max(1rem, env(safe-area-inset-left));
+            box-shadow: 12px 0 36px rgba(0, 0, 0, 0.65);
+            overflow-y: auto;
+        }
+
+        html[data-device="mobile"] .sidebar.drawer-open {
+            transform: translateX(0);
+        }
+
+        html[data-device="mobile"] .chat-header {
+            padding: max(0.65rem, env(safe-area-inset-top)) 0.85rem 0.65rem 0.85rem;
+            gap: 0.5rem;
+        }
+
+        html[data-device="mobile"] .chat-header-info {
+            min-width: 0;
+        }
+
+        html[data-device="mobile"] .chat-header-info h2 {
+            font-size: 0.96rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        html[data-device="mobile"] .chat-header-info p {
+            display: none;
+        }
+
+        html[data-device="mobile"] #connectionStatus .status-label {
+            display: none;
+        }
+
+        html[data-device="mobile"] .device-mode-pill {
+            font-size: 0.68rem;
+            padding: 0.16rem 0.45rem;
+        }
+
+        html[data-device="mobile"] .quick-pills {
+            padding: 0.5rem 0.85rem;
+            gap: 0.45rem;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+        }
+
+        html[data-device="mobile"] .quick-pills::-webkit-scrollbar {
+            display: none;
+        }
+
+        html[data-device="mobile"] .pill-btn {
+            padding: 0.45rem 0.85rem;
+            font-size: 0.82rem;
+            min-height: 36px;
+        }
+
+        html[data-device="mobile"] .chat-stream {
+            padding: 0.85rem 0.75rem;
+            gap: 1rem;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        html[data-device="mobile"] .msg-row {
+            gap: 0.5rem;
+        }
+
+        html[data-device="mobile"] .avatar {
+            display: none;
+        }
+
+        html[data-device="mobile"] .bubble {
+            max-width: 100%;
+            padding: 0.9rem 1rem;
+            font-size: 0.94rem;
+            line-height: 1.65;
+            border-radius: 12px;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+
+        html[data-device="mobile"] .msg-row.user .bubble {
+            max-width: 88%;
+        }
+
+        html[data-device="mobile"] .bubble pre {
+            padding: 0.75rem;
+            font-size: 0.82rem;
+        }
+
+        html[data-device="mobile"] .sources-body {
+            grid-template-columns: 1fr;
+        }
+
+        html[data-device="mobile"] .next-section-container {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 0.65rem;
+            padding: 10px 12px;
+        }
+
+        html[data-device="mobile"] .btn-next-section {
+            width: 100%;
+            justify-content: center;
+            min-height: 44px;
+        }
+
+        html[data-device="mobile"] .input-bar-container {
+            padding: 0.65rem 0.75rem max(0.65rem, env(safe-area-inset-bottom)) 0.75rem;
+        }
+
+        html[data-device="mobile"] .input-box-wrapper {
+            gap: 0.5rem;
+            align-items: flex-end;
+        }
+
+        html[data-device="mobile"] .chat-input {
+            font-size: 16px; /* 防止 iOS Safari 聚焦自動放大頁面 */
+            padding: 0.65rem 0.85rem;
+            min-height: 44px;
+            height: 44px;
+            line-height: 1.4;
+        }
+
+        html[data-device="mobile"] .btn-send {
+            min-width: 64px;
+            min-height: 44px;
+            height: 44px;
+            padding: 0 0.95rem;
+            font-size: 0.92rem;
+            flex-shrink: 0;
+        }
+
+        /* 手機端 Modal 單欄滿版觸控適配（登入 / 管理員 / API Key / 修改密碼） */
+        html[data-device="mobile"] .auth-overlay {
+            padding: 0.75rem;
+            align-items: flex-start;
+            overflow-y: auto;
+            padding-top: max(1.25rem, env(safe-area-inset-top));
+        }
+
+        html[data-device="mobile"] .auth-card {
+            padding: 1.25rem;
+            margin: auto 0;
+        }
+
+        html[data-device="mobile"] .auth-field,
+        html[data-device="mobile"] .key-input {
+            font-size: 16px;
+            min-height: 44px;
+        }
+
+        html[data-device="mobile"] .auth-submit-btn,
+        html[data-device="mobile"] .auth-tab-btn,
+        html[data-device="mobile"] .btn-export,
+        html[data-device="mobile"] .btn-new-chat {
+            min-height: 44px;
+        }
+
+        html[data-device="mobile"] .modal {
+            padding: 0.65rem;
+        }
+
+        html[data-device="mobile"] .key-modal-box,
+        html[data-device="mobile"] .admin-modal-box {
+            width: 100%;
+            max-width: 100%;
+            max-height: 90dvh;
+            padding: 1rem;
+            border-radius: 12px;
+        }
+
+        html[data-device="mobile"] .admin-filter-bar {
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            padding-bottom: 0.65rem;
+        }
+
+        html[data-device="mobile"] .admin-filter-btn {
+            white-space: nowrap;
+            min-height: 38px;
+            flex-shrink: 0;
+        }
+
+        html[data-device="mobile"] .admin-user-card {
+            flex-direction: column;
+            align-items: stretch;
+            padding: 0.85rem;
+        }
+
+        html[data-device="mobile"] .admin-actions {
+            width: 100%;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.45rem;
+        }
+
+        html[data-device="mobile"] .btn-mini {
+            min-height: 38px;
+            text-align: center;
+            font-size: 0.8rem;
+        }
+
+        html[data-device="mobile"] .modal-content {
+            max-width: 96vw;
+            max-height: 85dvh;
+        }
+
+        /* 無 JS 降級安全網：僅在極窄螢幕未套用 data-device 時生效 */
         @media (max-width: 768px) {
-            .sidebar { display: none; }
+            html:not([data-device="desktop"]) .sidebar:not(.drawer-open) {
+                transform: translateX(-104%);
+            }
         }
     </style>
 </head>
 <body>
 
-    <!-- Sidebar -->
-    <div class="sidebar">
+    <!-- 手機版抽屜背景遮罩 -->
+    <div id="drawerBackdrop" class="drawer-backdrop" onclick="closeMobileDrawer()"></div>
+
+    <!-- Sidebar（電腦端固定側欄 / 手機端左側滑出式抽屜） -->
+    <div class="sidebar" id="appSidebar">
         <div class="sidebar-header">
-            <div class="brand-badge">⚡ IBM FlashSystem</div>
+            <div class="sidebar-header-top">
+                <div class="brand-badge">⚡ IBM FlashSystem</div>
+                <button type="button" class="mobile-only-btn drawer-close-btn" onclick="closeMobileDrawer()" aria-label="關閉選單">✕</button>
+            </div>
             <div class="brand-title">AI 技術服務台</div>
         </div>
 
@@ -879,10 +1249,7 @@
 
         <div class="sidebar-footer">
             <div id="statsSummary">📚 72 本手冊 · 739.5k 筆切片</div>
-            <button id="adminManageBtn" class="btn-export admin-only" onclick="openAdminModal()" style="background: rgba(0, 242, 254, 0.12); border: 1px solid var(--card-border-glow); margin-bottom: 6px;">
-                🛡️ 帳號審核管理 <span id="pendingBadge" class="pending-badge">0</span>
-            </button>
-            <button id="apiKeySettingsBtn" class="btn-export admin-only" onclick="openKeyModal()" style="background: rgba(255,255,255,0.08); border: 1px solid var(--card-border-glow); margin-bottom: 6px;">⚙️ 設定 API Key (BYOK)</button>
+            <a id="adminConsoleLink" href="/admin" class="btn-export admin-only" style="background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.4); color: #fbbf24; text-align: center; text-decoration: none; margin-bottom: 6px;">🛡️ 進入管理控制台</a>
             <button class="btn-export" onclick="exportToPdf()" style="background: linear-gradient(135deg, #0ea5e9, #0284c7); margin-bottom: 6px;">📥 匯出 PDF 報告</button>
             <button class="btn-export" onclick="exportCurrentSession()">📋 匯出 Markdown</button>
         </div>
@@ -893,12 +1260,19 @@
     <div class="main-chat">
         <!-- Header -->
         <div class="chat-header">
-            <div class="chat-header-info">
-                <h2>IBM FlashSystem 全系列技術客服專家</h2>
-                <p>支援 9500 / 7300 / 5200 / SVC · 4-Tier 智慧分流與多輪防污染</p>
+            <div class="chat-header-left">
+                <button type="button" id="mobileMenuBtn" class="mobile-only-btn header-icon-btn" onclick="openMobileDrawer()" aria-label="開啟選單">☰</button>
+                <div class="chat-header-info">
+                    <h2>IBM FlashSystem 全系列技術客服專家</h2>
+                    <p>支援 9500 / 7300 / 5200 / SVC · 4-Tier 智慧分流與多輪防污染</p>
+                </div>
             </div>
-            <div id="connectionStatus" style="font-size: 0.8rem; color: var(--success-color);">
-                ● 服務台連線正常
+            <div class="chat-header-right">
+                <span id="deviceModeBadge" class="device-mode-pill" title="原型自動裝置偵測狀態">偵測中...</span>
+                <div id="connectionStatus" style="font-size: 0.8rem; color: var(--success-color);">
+                    ● <span class="status-label">服務台連線正常</span>
+                </div>
+                <button type="button" id="mobileNewChatBtn" class="mobile-only-btn header-icon-btn header-new-chat-btn" onclick="startNewSession()" aria-label="開新對話" title="開新技術諮詢">＋</button>
             </div>
         </div>
 
@@ -952,36 +1326,6 @@
         <img class="modal-content" id="modalImg">
     </div>
 
-    <!-- API Key Settings Modal -->
-    <div id="keyModal" class="modal" style="display: none;">
-        <div class="key-modal-box" onclick="event.stopPropagation()">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-                <h3 style="font-family: 'Outfit', sans-serif; font-size: 1.1rem; color: var(--primary-accent);">⚙️ 自備大語言模型 API Key (BYOK)</h3>
-                <span style="cursor: pointer; font-size: 1.2rem; color: var(--text-muted);" onclick="closeKeyModal()">✕</span>
-            </div>
-            <p style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.4;">
-                請選擇您偏好使用的大語言模型，並輸入您專屬的 API Key。金鑰將安全持久化儲存於您本機設備。
-            </p>
-            <div>
-                <label style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 0.4rem;">當前主力模型 (Provider)：</label>
-                <select id="keyProviderSelect" class="key-input" style="cursor: pointer;" onchange="handleProviderChange()">
-                    <option value="gemini">Google Gemini (推薦：支援超大 Context Window)</option>
-                    <option value="openai">OpenAI (GPT-4o / GPT-4o-mini)</option>
-                </select>
-            </div>
-            <div>
-                <label id="keyInputLabel" style="font-size: 0.8rem; font-weight: 600; display: block; margin-bottom: 0.4rem;">Google Gemini API Key：</label>
-                <input type="password" id="keyInputValue" class="key-input" placeholder="請在此貼上您的 API Key (如 AIzaSy...)" />
-                <div id="currentMaskedTip" style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.3rem;"></div>
-            </div>
-            <div style="display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 0.5rem;">
-                <button onclick="closeKeyModal()" style="padding: 0.5rem 1rem; border-radius: 6px; background: rgba(255,255,255,0.08); border: 1px solid var(--card-border); color: #fff; cursor: pointer;">取消</button>
-                <button onclick="saveKeySettings()" style="padding: 0.5rem 1.2rem; border-radius: 6px; background: linear-gradient(135deg, var(--secondary-accent), var(--primary-accent)); border: none; color: #000; font-weight: 700; cursor: pointer;">儲存並套用</button>
-            </div>
-            <div id="keySaveResult" style="font-size: 0.8rem; text-align: center; display: none;"></div>
-        </div>
-    </div>
-
     <script>
         let currentSessionId = 'sess_' + Date.now();
         let messageHistory = [];
@@ -1018,6 +1362,7 @@
         }
 
         function openKeyModal() {
+            closeMobileDrawer();
             loadKeySettings(false);
             document.getElementById('keyModal').style.display = 'flex';
         }
@@ -1116,7 +1461,72 @@
         }
 
 
+        // ===== 自動裝置偵測引擎與手機抽屜控制 =====
+        function detectDeviceMode() {
+            const width = window.innerWidth;
+            const ua = navigator.userAgent || '';
+            const isMobileUA = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+            const isCoarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+            if (width <= 768 || (isMobileUA && width <= 900) || (isCoarsePointer && width <= 820)) {
+                return 'mobile';
+            }
+            return 'desktop';
+        }
+
+        function isMobileMode() {
+            return document.documentElement.dataset.device === 'mobile';
+        }
+
+        function openMobileDrawer() {
+            if (!isMobileMode()) return;
+            const sidebar = document.getElementById('appSidebar');
+            const backdrop = document.getElementById('drawerBackdrop');
+            if (sidebar) sidebar.classList.add('drawer-open');
+            if (backdrop) backdrop.classList.add('open');
+        }
+
+        function closeMobileDrawer() {
+            const sidebar = document.getElementById('appSidebar');
+            const backdrop = document.getElementById('drawerBackdrop');
+            if (sidebar) sidebar.classList.remove('drawer-open');
+            if (backdrop) backdrop.classList.remove('open');
+        }
+
+        function applyDeviceMode() {
+            const mode = detectDeviceMode();
+            document.documentElement.dataset.device = mode;
+
+            // 若由手機寬度放大回電腦寬度，自動關閉抽屜
+            if (mode === 'desktop') {
+                closeMobileDrawer();
+            }
+
+            // 動態更新輸入框提示，明確告知送出鍵行為
+            const chatInput = document.getElementById('chatInput');
+            if (chatInput) {
+                chatInput.placeholder = mode === 'mobile'
+                    ? '輸入 FlashSystem 問題（Enter 換行，點右側「發送」送出）...'
+                    : '輸入關於 FlashSystem 的問題（例如：修改 service IP 的指令、GMCV 轉 PBR 步驟）... 按 Enter 送出';
+            }
+
+            // 原型階段：即時呈現自動偵測結果與視口寬度，方便雙端驗證
+            const badge = document.getElementById('deviceModeBadge');
+            if (badge) {
+                badge.textContent = mode === 'mobile'
+                    ? `📱 手機介面 (${window.innerWidth}px)`
+                    : `💻 電腦介面 (${window.innerWidth}px)`;
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', applyDeviceMode);
+        window.addEventListener('resize', applyDeviceMode);
+        window.addEventListener('orientationchange', () => setTimeout(applyDeviceMode, 120));
+
         function handleKeyDown(e) {
+            // 防止中文輸入法組字選字時誤觸送出
+            if (e.isComposing || e.keyCode === 229) return;
+            // 手機版 Enter 鍵改為自然換行，必須點擊「發送」按鈕才送出，避免誤觸
+            if (isMobileMode()) return;
             if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
                 handleSendMessage();
@@ -1129,6 +1539,7 @@
         }
 
         function startNewSession() {
+            closeMobileDrawer();
             currentSessionId = 'sess_' + Date.now();
             messageHistory = [];
             const chatStream = document.getElementById('chatStream');
@@ -1669,13 +2080,15 @@
                 if (res.ok) {
                     const data = await res.json();
                     currentUser = data.user;
+                    const wantsChatView = new URLSearchParams(window.location.search).get('view') === 'chat';
+                    // 同網址依身分自動分流：管理者預設直接進入管理控制台
+                    if (currentUser.role === 'admin' && !wantsChatView) {
+                        window.location.replace('/admin');
+                        return;
+                    }
                     document.getElementById('portalPinModal').style.display = 'none';
                     updateUserUI();
                     loadUserSessions();
-                    if (currentUser.role === 'admin') {
-                        loadKeySettings(false);
-                        refreshAdminPendingBadge();
-                    }
                 } else {
                     localStorage.removeItem('flashsystem_auth_token');
                     authToken = null;
@@ -1689,11 +2102,14 @@
         function showAuthModal(noticeMsg = '') {
             const modal = document.getElementById('portalPinModal');
             if (modal) modal.style.display = 'flex';
-            switchAuthTab('login');
             const errDiv = document.getElementById('pinAuthError');
+            const okDiv = document.getElementById('authSuccessMsg');
+            if (okDiv) okDiv.style.display = 'none';
             if (noticeMsg && errDiv) {
                 errDiv.innerText = noticeMsg;
                 errDiv.style.display = 'block';
+            } else if (errDiv) {
+                errDiv.style.display = 'none';
             }
         }
 
@@ -1741,13 +2157,14 @@
                     authToken = data.token;
                     currentUser = data.user;
                     localStorage.setItem('flashsystem_auth_token', authToken);
+                    // 登入成功後依角色自動分流：管理者直接進入管理控制台，一般使用者留在技術諮詢介面
+                    if (currentUser && currentUser.role === 'admin') {
+                        window.location.replace('/admin');
+                        return;
+                    }
                     document.getElementById('portalPinModal').style.display = 'none';
                     updateUserUI();
                     loadUserSessions();
-                    if (currentUser.role === 'admin') {
-                        loadKeySettings(false);
-                        refreshAdminPendingBadge();
-                    }
                 } else {
                     errorDiv.innerText = data.detail || '登入失敗，請檢查帳號與密碼';
                     errorDiv.style.display = 'block';
@@ -1851,6 +2268,7 @@
 
         // ---- 自行修改密碼 ----
         function openChangePasswordModal() {
+            closeMobileDrawer();
             document.getElementById('changePasswordForm').reset();
             document.getElementById('changePwdError').style.display = 'none';
             document.getElementById('changePwdSuccess').style.display = 'none';
@@ -1931,6 +2349,7 @@
 
         async function openAdminModal() {
             if (!currentUser || currentUser.role !== 'admin') return;
+            closeMobileDrawer();
             document.getElementById('adminModal').style.display = 'flex';
             await loadAdminPanelData();
         }
@@ -2198,6 +2617,7 @@
 
         async function loadSessionHistory(sessionId) {
             if (!authToken) return;
+            closeMobileDrawer();
             currentSessionId = sessionId;
             messageHistory = [];
             const stream = document.getElementById('chatStream');
@@ -2226,6 +2646,7 @@
         }
 
         function startNewSession() {
+            closeMobileDrawer();
             currentSessionId = 'sess_' + Date.now();
             messageHistory = [];
             const stream = document.getElementById('chatStream');
@@ -2251,37 +2672,23 @@
         }
     </script>
 
-    <!-- 🛡️ 安全登入與註冊審核申請對話框 -->
+    <!-- 🛡️ 使用者安全登入對話框（純登入介面，無公開註冊與管理員資訊） -->
     <div id="portalPinModal" class="auth-overlay">
         <div class="auth-card">
-            <div style="text-align: center; margin-bottom: 1rem;">
+            <div style="text-align: center; margin-bottom: 1.2rem;">
                 <div style="width: 46px; height: 46px; border-radius: 12px; background: rgba(0,242,254,0.15); border: 1px solid rgba(0,242,254,0.4); color: var(--primary-accent); display: flex; align-items: center; justify-content: center; font-size: 20px; margin: 0 auto 0.75rem;">
                     🛡️
                 </div>
                 <h3 style="color: #f8fafc; font-size: 1.15rem; font-weight: 700; margin-bottom: 0.35rem; font-family: 'Outfit', sans-serif;">IBM FlashSystem 專家系統</h3>
                 <p style="color: var(--text-muted); font-size: 0.78rem; line-height: 1.45;">
-                    僅限經管理員 <strong style="color: var(--primary-accent);">john</strong> 核准之人員存取
+                    請使用已授權之帳號與密碼登入技術服務台
                 </p>
             </div>
 
-            <div class="auth-tabs">
-                <button type="button" id="tabBtnLogin" class="auth-tab-btn active" onclick="switchAuthTab('login')">登入系統</button>
-                <button type="button" id="tabBtnRegister" class="auth-tab-btn" onclick="switchAuthTab('register')">申請註冊</button>
-            </div>
-
             <form id="loginForm" onsubmit="submitUserAuth(event)">
-                <input type="text" id="usernameInput" class="auth-field" placeholder="帳號 / 工號 (如 john)" maxlength="40" required>
+                <input type="text" id="usernameInput" class="auth-field" placeholder="帳號 / 工號" maxlength="40" required>
                 <input type="password" id="passwordInput" class="auth-field" placeholder="請輸入密碼" maxlength="64" required>
                 <button type="submit" class="auth-submit-btn">安全登入</button>
-            </form>
-
-            <form id="registerForm" onsubmit="submitUserRegister(event)" style="display: none;">
-                <input type="text" id="regUsernameInput" class="auth-field" placeholder="欲申請之帳號 / 工號 (必填)" maxlength="40" required>
-                <input type="text" id="regDisplayNameInput" class="auth-field" placeholder="姓名 / 顯示名稱 (選填)" maxlength="40">
-                <input type="password" id="regPasswordInput" class="auth-field" placeholder="設定密碼 (至少 8 個字元)" minlength="8" maxlength="64" required>
-                <input type="password" id="regConfirmPasswordInput" class="auth-field" placeholder="再次確認密碼" minlength="8" maxlength="64" required>
-                <input type="text" id="regReasonInput" class="auth-field" placeholder="部門或申請理由 (選填，供 john 審核參考)" maxlength="120">
-                <button type="submit" class="auth-submit-btn">提交註冊申請</button>
             </form>
 
             <div id="pinAuthError" class="auth-msg-error"></div>
@@ -2304,31 +2711,6 @@
             </form>
             <div id="changePwdError" class="auth-msg-error"></div>
             <div id="changePwdSuccess" class="auth-msg-success"></div>
-        </div>
-    </div>
-
-    <!-- 🛡️ 管理員（john）帳號審核與安全管理後台 -->
-    <div id="adminModal" class="modal" style="display: none;" onclick="closeAdminModal()">
-        <div class="admin-modal-box" onclick="event.stopPropagation()">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-                <div>
-                    <h3 style="font-family: 'Outfit', sans-serif; font-size: 1.15rem; color: var(--primary-accent);">🛡️ 帳號審核與安全管理後台</h3>
-                    <p style="font-size: 0.76rem; color: var(--text-muted); margin-top: 0.2rem;">管理員 john 專屬 · 停權或重設密碼將立即使對方既有登入憑證失效</p>
-                </div>
-                <button onclick="closeAdminModal()" style="background: none; border: none; color: var(--text-muted); font-size: 1.3rem; cursor: pointer;">✕</button>
-            </div>
-
-            <div class="admin-filter-bar">
-                <button type="button" class="admin-filter-btn active" data-tab="pending" onclick="switchAdminTab('pending')">
-                    ⏳ 待審核 (<span id="adminPendingTabCount">0</span>)
-                </button>
-                <button type="button" class="admin-filter-btn" data-tab="all" onclick="switchAdminTab('all')">👥 全部帳號</button>
-                <button type="button" class="admin-filter-btn" data-tab="rejected" onclick="switchAdminTab('rejected')">❌ 已拒絕</button>
-                <button type="button" class="admin-filter-btn" data-tab="audit" onclick="switchAdminTab('audit')">📜 審計日誌</button>
-                <button type="button" class="admin-filter-btn" style="margin-left: auto;" onclick="loadAdminPanelData()">🔄 重新整理</button>
-            </div>
-
-            <div id="adminContentArea" style="display: flex; flex-direction: column; gap: 0.65rem;"></div>
         </div>
     </div>
 </body>

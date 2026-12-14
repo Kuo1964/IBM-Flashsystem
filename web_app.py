@@ -349,12 +349,40 @@ async def delete_session(session_id: str, request: Request):
 
 @app.get("/", response_class=HTMLResponse)
 async def serve_portal_ui():
-    """提供 Web Portal 前端介面主頁"""
+    """提供一般使用者 Web Portal 前端介面主頁"""
     static_file = config.STATIC_DIR / "index.html"
     if static_file.exists():
         with open(static_file, "r", encoding="utf-8") as f:
             return f.read()
     return "<h1>IBM FlashSystem 專家系統 Web Portal 服務已啟動</h1>"
+
+
+@app.get("/admin", response_class=HTMLResponse)
+async def serve_admin_ui():
+    """提供獨立的系統管理員控制台介面（與一般使用者前台完全分離）"""
+    admin_file = config.STATIC_DIR / "admin.html"
+    if admin_file.exists():
+        with open(admin_file, "r", encoding="utf-8") as f:
+            return f.read()
+    raise HTTPException(status_code=404, detail="找不到管理員控制台介面")
+
+
+@app.get("/manifest.webmanifest")
+async def serve_pwa_manifest():
+    """提供 PWA Web App Manifest 設定檔（支援手機加入主畫面）"""
+    manifest_file = config.STATIC_DIR / "manifest.webmanifest"
+    if manifest_file.exists():
+        return FileResponse(str(manifest_file), media_type="application/manifest+json")
+    raise HTTPException(status_code=404, detail="找不到 PWA Manifest 檔案")
+
+
+@app.get("/app-icon.svg")
+async def serve_pwa_icon():
+    """提供 PWA 與瀏覽器分頁向量圖示"""
+    icon_file = config.STATIC_DIR / "app-icon.svg"
+    if icon_file.exists():
+        return FileResponse(str(icon_file), media_type="image/svg+xml")
+    raise HTTPException(status_code=404, detail="找不到 App 圖示檔案")
 
 @app.get("/api/stats")
 async def get_kb_statistics():
