@@ -17,9 +17,11 @@ UID_NUM="$(id -u)"
 WEBAPP_LABEL="com.ibm.flashsystem.webapp"
 CF_LABEL="com.ibm.flashsystem.cloudflared"
 MONITOR_LABEL="com.ibm.flashsystem.monitor"
+QUARTERLY_LABEL="com.ibm.flashsystem.quarterly_sync"
 WEBAPP_PLIST="${LAUNCH_AGENTS_DIR}/${WEBAPP_LABEL}.plist"
 CF_PLIST="${LAUNCH_AGENTS_DIR}/${CF_LABEL}.plist"
 MONITOR_PLIST="${LAUNCH_AGENTS_DIR}/${MONITOR_LABEL}.plist"
+QUARTERLY_PLIST="${LAUNCH_AGENTS_DIR}/${QUARTERLY_LABEL}.plist"
 
 write_plists() {
     mkdir -p "${LAUNCH_AGENTS_DIR}" "${LOG_DIR}"
@@ -107,13 +109,63 @@ EOF
 </dict>
 </plist>
 EOF
+
+    cat > "${QUARTERLY_PLIST}" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>${QUARTERLY_LABEL}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>${BASE_DIR}/scripts/run_quarterly_scan.sh</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>${BASE_DIR}</string>
+    <key>StartCalendarInterval</key>
+    <array>
+        <dict>
+            <key>Month</key><integer>1</integer>
+            <key>Day</key><integer>1</integer>
+            <key>Hour</key><integer>9</integer>
+            <key>Minute</key><integer>0</integer>
+        </dict>
+        <dict>
+            <key>Month</key><integer>4</integer>
+            <key>Day</key><integer>1</integer>
+            <key>Hour</key><integer>9</integer>
+            <key>Minute</key><integer>0</integer>
+        </dict>
+        <dict>
+            <key>Month</key><integer>7</integer>
+            <key>Day</key><integer>1</integer>
+            <key>Hour</key><integer>9</integer>
+            <key>Minute</key><integer>0</integer>
+        </dict>
+        <dict>
+            <key>Month</key><integer>10</integer>
+            <key>Day</key><integer>1</integer>
+            <key>Hour</key><integer>9</integer>
+            <key>Minute</key><integer>0</integer>
+        </dict>
+    </array>
+    <key>StandardOutPath</key>
+    <string>${LOG_DIR}/launchd_quarterly_sync.log</string>
+    <key>StandardErrorPath</key>
+    <string>${LOG_DIR}/launchd_quarterly_sync.log</string>
+</dict>
+</plist>
+EOF
 }
 
 cmd_install() {
-    chmod +x "${BASE_DIR}/scripts/run_webapp_service.sh" "${BASE_DIR}/scripts/run_cloudflared_service.sh" "${BASE_DIR}/scripts/run_monitor_service.sh"
+    chmod +x "${BASE_DIR}/scripts/run_webapp_service.sh" "${BASE_DIR}/scripts/run_cloudflared_service.sh" "${BASE_DIR}/scripts/run_monitor_service.sh" "${BASE_DIR}/scripts/run_quarterly_scan.sh" "${BASE_DIR}/Apply_Quarterly_KB_Update.command"
     write_plists
 
     # 先清理舊的手動常駐進程與舊的 LaunchAgent，避免 Port 8888 衝突
+    launchctl bootout "gui/${UID_NUM}" "${QUARTERLY_PLIST}" 2>/dev/null || true
     launchctl bootout "gui/${UID_NUM}" "${MONITOR_PLIST}" 2>/dev/null || true
     launchctl bootout "gui/${UID_NUM}" "${CF_PLIST}" 2>/dev/null || true
     launchctl bootout "gui/${UID_NUM}" "${WEBAPP_PLIST}" 2>/dev/null || true
@@ -124,10 +176,12 @@ cmd_install() {
     launchctl bootstrap "gui/${UID_NUM}" "${WEBAPP_PLIST}"
     launchctl bootstrap "gui/${UID_NUM}" "${CF_PLIST}"
     launchctl bootstrap "gui/${UID_NUM}" "${MONITOR_PLIST}"
-    echo "✅ 已安裝並啟動 macOS LaunchAgent 常駐服務："
+    launchctl bootstrap "gui/${UID_NUM}" "${QUARTERLY_PLIST}"
+    echo "✅ 已安裝並啟動 macOS LaunchAgent 常駐與每季排程服務："
     echo "   - ${WEBAPP_PLIST}"
     echo "   - ${CF_PLIST}"
     echo "   - ${MONITOR_PLIST}"
+    echo "   - ${QUARTERLY_PLIST} (每季 1/4/7/10 月 1 日 09:00 自動探測官網)"
 }
 
 cmd_restart() {
@@ -140,16 +194,17 @@ cmd_restart() {
 }
 
 cmd_uninstall() {
+    launchctl bootout "gui/${UID_NUM}" "${QUARTERLY_PLIST}" 2>/dev/null || true
     launchctl bootout "gui/${UID_NUM}" "${MONITOR_PLIST}" 2>/dev/null || true
     launchctl bootout "gui/${UID_NUM}" "${CF_PLIST}" 2>/dev/null || true
     launchctl bootout "gui/${UID_NUM}" "${WEBAPP_PLIST}" 2>/dev/null || true
-    rm -f "${MONITOR_PLIST}" "${CF_PLIST}" "${WEBAPP_PLIST}"
+    rm -f "${QUARTERLY_PLIST}" "${MONITOR_PLIST}" "${CF_PLIST}" "${WEBAPP_PLIST}"
     echo "✅ 已停用並移除 LaunchAgent 設定。"
 }
 
 cmd_status() {
     echo "=== LaunchAgent 註冊狀態 ==="
-    launchctl list | grep -E "com\.ibm\.flashsystem\.(webapp|cloudflared|monitor)" || echo "(尚未載入任何常駐服務)"
+    launchctl list | grep -E "com\.ibm\.flashsystem\.(webapp|cloudflared|monitor|quarterly_sync)" || echo "(尚未載入任何常駐服務)"
 
     echo ""
     echo "=== 服務健康度檢查 ==="

@@ -188,6 +188,34 @@ _CORE_GUIDE_SUFFIXES = (
 _PREFERRED_PREFIX_ORDER = ("SSGDKBF_", "SSF747R_", "SSDQWR_", "STPVGU_")
 
 
+_REDBOOK_FILENAME_PATTERN = re.compile(
+    r"^(?:sg24|redp|tips|redb)[0-9a-z_-]*\.pdf$",
+    re.IGNORECASE,
+)
+
+
+def _discover_redbook_pdfs() -> List[Any]:
+    """動態掃描 RAW_PDF_DIR 下所有 IBM Redbooks / Redpapers / Tips 檔案，確保每季新收錄紅皮書自動進入 FTS5"""
+    if not config.RAW_PDF_DIR.exists():
+        return []
+    return [
+        p
+        for p in sorted(config.RAW_PDF_DIR.glob("*.pdf"))
+        if _REDBOOK_FILENAME_PATTERN.match(p.name)
+    ]
+
+
+def _compute_pdf_sha256(pdf_path: Any) -> str:
+    """以串流方式計算單一 PDF 檔案的 SHA-256 雜湊值"""
+    import hashlib
+
+    digest = hashlib.sha256()
+    with open(pdf_path, "rb") as f:
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def _discover_versioned_guide_pdfs() -> List[Any]:
     """動態掃描 RAW_PDF_DIR 下帶版本號（如 9.2.0）之核心官方指南 PDF（每版每類手冊保留代表性一份）"""
     if not config.RAW_PDF_DIR.exists():
@@ -291,16 +319,31 @@ def build_authoritative_pdf_fts() -> str:
             """
             CREATE TABLE IF NOT EXISTS indexed_pdfs (
                 source TEXT PRIMARY KEY,
-                file_size INTEGER
+                file_size INTEGER,
+                file_mtime_ns INTEGER,
+                file_hash TEXT
             )
             """
         )
+        # 向下相容舊版 indexed_pdfs 結構，安全補齊 mtime 與 hash 欄位
+        existing_cols = {
+            row[1] for row in c.execute("PRAGMA table_info(indexed_pdfs)").fetchall()
+        }
+        if "file_mtime_ns" not in existing_cols:
+            c.execute("ALTER TABLE indexed_pdfs ADD COLUMN file_mtime_ns INTEGER")
+        if "file_hash" not in existing_cols:
+            c.execute("ALTER TABLE indexed_pdfs ADD COLUMN file_hash TEXT")
 
-        # 收集待索引 PDF 清單 (結合原廠核心紅皮書與動態掃描之新版官方手冊，嚴禁載入 docs/*.pdf 非官方文件)
+        # 收集待索引 PDF 清單 (結合原廠核心紅皮書、動態掃描新紅皮書與新版官方手冊，嚴禁載入 docs/*.pdf 非官方文件)
         candidate_files = []
         seen_names = set()
         for pdf_name in _AUTHORITATIVE_PDF_NAMES:
             p = config.RAW_PDF_DIR / pdf_name
+            if p.exists() and p.name not in seen_names:
+                candidate_files.append(p)
+                seen_names.add(p.name)
+
+        for p in _discover_redbook_pdfs():
             if p.exists() and p.name not in seen_names:
                 candidate_files.append(p)
                 seen_names.add(p.name)
@@ -310,18 +353,46 @@ def build_authoritative_pdf_fts() -> str:
                 candidate_files.append(p)
                 seen_names.add(p.name)
 
-        c.execute("SELECT source, file_size FROM indexed_pdfs")
-        existing = dict(c.fetchall())
+        c.execute("SELECT source, file_size, file_mtime_ns, file_hash FROM indexed_pdfs")
+        existing = {
+            row[0]: (row[1], row[2], row[3])
+            for row in c.fetchall()
+        }
 
         for pdf_path in candidate_files:
             src_name = pdf_path.name
             try:
-                f_size = pdf_path.stat().st_size
+                st = pdf_path.stat()
+                f_size = st.st_size
+                f_mtime_ns = st.st_mtime_ns
             except OSError:
                 continue
 
-            if existing.get(src_name) == f_size:
-                continue
+            prev = existing.get(src_name)
+            if prev is not None:
+                prev_size, prev_mtime_ns, prev_hash = prev
+                # 快速路徑：檔案大小與修改時間皆未變動時直接略過，避免每次查詢重算雜湊
+                if prev_size == f_size and prev_mtime_ns == f_mtime_ns:
+                    continue
+                # 舊版索引首次升級時（mtime 為空且大小一致），補寫 mtime 與 hash 而無須全庫重建
+                if prev_size == f_size and prev_mtime_ns is None and not prev_hash:
+                    f_hash = _compute_pdf_sha256(pdf_path)
+                    c.execute(
+                        "UPDATE indexed_pdfs SET file_mtime_ns = ?, file_hash = ? WHERE source = ?",
+                        (f_mtime_ns, f_hash, src_name),
+                    )
+                    conn.commit()
+                    continue
+                f_hash = _compute_pdf_sha256(pdf_path)
+                if prev_size == f_size and prev_hash == f_hash:
+                    c.execute(
+                        "UPDATE indexed_pdfs SET file_mtime_ns = ? WHERE source = ?",
+                        (f_mtime_ns, src_name),
+                    )
+                    conn.commit()
+                    continue
+            else:
+                f_hash = _compute_pdf_sha256(pdf_path)
 
             # 若檔案更新或首次索引，先清除舊頁記錄再逐頁寫入
             c.execute("DELETE FROM pdf_pages_fts WHERE source = ?", (src_name,))
@@ -346,8 +417,8 @@ def build_authoritative_pdf_fts() -> str:
                     rows_to_insert
                 )
             c.execute(
-                "INSERT OR REPLACE INTO indexed_pdfs (source, file_size) VALUES (?, ?)",
-                (src_name, f_size)
+                "INSERT OR REPLACE INTO indexed_pdfs (source, file_size, file_mtime_ns, file_hash) VALUES (?, ?, ?, ?)",
+                (src_name, f_size, f_mtime_ns, f_hash)
             )
             conn.commit()
             print(f"[權威 FTS5 索引] 已完成索引 {src_name} ({len(rows_to_insert)} 頁)")
