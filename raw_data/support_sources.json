@@ -36,6 +36,30 @@
       "upgrade path"
     ]
   },
+  "second_hop_seeds": [
+    {
+      "seed_url": "https://www.ibm.com/support/pages/node/690527",
+      "label": "IBM Storage Virtualize Upgrade Planning (2-hop whitelist)",
+      "product_codes": [
+        "STPVGU",
+        "STSLR9",
+        "ST3FR7",
+        "STHGUJ",
+        "SSJBYMI",
+        "SSKI3RM",
+        "SSTJB4",
+        "SSEP5T",
+        "SSGBLEL"
+      ],
+      "allowed_path_prefixes": [
+        "/support/pages/node/"
+      ],
+      "exclude_substrings": [
+        "ibmsearch"
+      ],
+      "max_links": 30
+    }
+  ],
   "products": [
     {
       "tc": "STPVGU",

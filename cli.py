@@ -37,6 +37,7 @@ def main() -> None:
     sync_parser.add_argument("--force", action="store_true", help="重設斷點並強制重新檢查所有來源")
     sync_parser.add_argument("--tc", action="append", default=None, help="指定僅同步特定產品代碼（可重複指定，例如 --tc STPVGU）")
     sync_parser.add_argument("--no-matrix", action="store_true", help="略過 1 跳白名單 Release Notes 與相容性矩陣")
+    sync_parser.add_argument("--only-two-hop", action="store_true", help="僅執行第 2 跳白名單種子（如 node/690527）增量補抓")
     sync_parser.add_argument("--max-pages", type=int, default=None, help="每個產品代碼最多抓取搜尋頁數")
 
     args = parser.parse_args()
@@ -70,6 +71,7 @@ def main() -> None:
                 force_full=args.force,
                 target_tcs=args.tc,
                 include_one_hop_matrix=not args.no_matrix,
+                only_two_hop=args.only_two_hop,
                 max_search_pages=args.max_pages,
             )
             print(json.dumps(summary, ensure_ascii=False, indent=2))

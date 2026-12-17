@@ -403,6 +403,78 @@ class TestIBMSupportKB(unittest.TestCase):
             self.assertTrue((target_home / ".ibm_flashsystem_kb" / "support_kb.sqlite3").is_file())
             self.assertTrue((target_home / ".ibm_flashsystem_kb" / "support_vector_db" / "chroma.sqlite3").is_file())
 
+    def test_second_hop_seed_incremental_sync_and_dedup(self) -> None:
+        """驗證 node/690527 第 2 跳白名單僅補抓尚未入庫之頁面並跳過已存在文件與排除連結。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            store = _make_store(tmp_path)
+            # 先預放一篇已存在的 5692850，驗證會被去重跳過
+            store.upsert_document(
+                support_store.SupportDocument(
+                    doc_id="ibm-node-5692850",
+                    doc_type="compatibility_matrix",
+                    title="Concurrent Compatibility",
+                    url="https://www.ibm.com/support/pages/node/5692850",
+                    product_codes=["STPVGU"],
+                    markdown_body="Already cached.",
+                )
+            )
+
+            sources_path = tmp_path / "support_sources.json"
+            sources_path.write_text(
+                json.dumps(
+                    {
+                        "request_delay_seconds": [0.0, 0.0],
+                        "allowed_one_hop_domains": ["www.ibm.com"],
+                        "second_hop_seeds": [
+                            {
+                                "seed_url": "https://www.ibm.com/support/pages/node/690527",
+                                "product_codes": ["STPVGU", "STSLR9"],
+                                "allowed_path_prefixes": ["/support/pages/node/"],
+                                "exclude_substrings": ["ibmsearch"],
+                                "max_links": 10,
+                            }
+                        ],
+                        "products": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            fetched: List[str] = []
+
+            def fake_fetcher(url: str) -> str:
+                fetched.append(url)
+                if "/node/690527" in url:
+                    return (
+                        '<html><body><main>'
+                        '<a href="/support/pages/node/5692850">Concurrent Compatibility</a>'
+                        '<a href="/support/pages/node/6409554">https://www.ibm.com/support/pages/node/6409554</a>'
+                        '<a href="/support/pages/ibmsearch?tc=STPVGU">Search</a>'
+                        '<a href="https://evil.example.com/support/pages/node/999">External</a>'
+                        '</main></body></html>'
+                    )
+                if "/node/6409554" in url:
+                    return "<html><body><main><h1>CD Release Model FAQ</h1><p>2026-11-01 Fixed in 9.1.3.0</p></main></body></html>"
+                return "<html><body><main></main></body></html>"
+
+            crawler = support_crawler.IBMSupportCrawler(delay_range=(0.0, 0.0), http_fetcher=fake_fetcher)
+            res = support_sync.run_support_sync(
+                trigger_source="test",
+                only_two_hop=True,
+                store=store,
+                crawler=crawler,
+                sources_file=sources_path,
+                lock_file=tmp_path / "sync.lock",
+            )
+            self.assertEqual(res["status"], "success")
+            self.assertEqual(res["counts"]["added"], 1)
+            self.assertEqual(res["counts"]["skipped"], 1)
+            self.assertIsNotNone(store.get_document_meta("ibm-node-6409554"))
+            # 已存在的 5692850 不應重複發起 HTTP 抓取
+            self.assertFalse(any("/node/5692850" in u for u in fetched))
+            self.assertFalse(any("evil.example.com" in u for u in fetched))
+
 
 if __name__ == "__main__":
     unittest.main()

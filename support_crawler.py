@@ -213,10 +213,12 @@ def extract_whitelisted_links(
     allowed_prefixes: Sequence[str],
     keyword_rules: Dict[str, Sequence[str]],
     max_links: int = 25,
+    exclude_substrings: Sequence[str] = (),
+    require_keyword_match: bool = True,
 ) -> List[Tuple[str, DocType]]:
     """
-    從 Support Information 主頁提取符合 1 跳白名單條件的 Release Notes 與相容性矩陣連結。
-    嚴格限制網域與路徑前綴，防止爬蟲外溢至無關頁面。
+    從 Support 頁面提取符合白名單條件的延伸連結。
+    嚴格限制網域、路徑前綴與排除字串，防止爬蟲外溢至無關頁面。
     """
     soup = BeautifulSoup(html, "html.parser")
     domain_set = {d.lower() for d in allowed_domains}
@@ -227,7 +229,7 @@ def extract_whitelisted_links(
         raw_href = str(a_tag["href"]).strip()
         if not raw_href or raw_href.startswith(("#", "javascript:", "mailto:")):
             continue
-        full_url = urljoin(base_url, raw_href).split("#", 1)[0]
+        full_url = urljoin(base_url, raw_href).split("#", 1)[0].strip()
         parsed = urlparse(full_url)
         if parsed.scheme not in ("http", "https"):
             continue
@@ -235,7 +237,9 @@ def extract_whitelisted_links(
             continue
         if not any(parsed.path.startswith(prefix) for prefix in allowed_prefixes):
             continue
-        if full_url == base_url.split("#", 1)[0] or full_url in seen_urls:
+        if any(ex.lower() in full_url.lower() for ex in exclude_substrings):
+            continue
+        if full_url == base_url.split("#", 1)[0].strip() or full_url in seen_urls:
             continue
 
         anchor_text = a_tag.get_text(" ", strip=True)
@@ -246,6 +250,9 @@ def extract_whitelisted_links(
             if any(kw.lower() in match_blob for kw in keywords):
                 matched_type = dtype_key  # type: ignore[assignment]
                 break
+
+        if matched_type is None and not require_keyword_match:
+            matched_type = infer_doc_type(anchor_text, full_url, default_type="release_notes")
 
         if matched_type is not None:
             seen_urls.add(full_url)

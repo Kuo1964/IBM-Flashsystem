@@ -80,6 +80,7 @@ def run_support_sync(
     force_full: bool = False,
     target_tcs: Optional[Sequence[str]] = None,
     include_one_hop_matrix: bool = True,
+    only_two_hop: bool = False,
     max_search_pages: Optional[int] = None,
     commit_batch_size: int = 100,
     store: Optional[SupportStore] = None,
@@ -115,7 +116,7 @@ def run_support_sync(
     with _acquire_sync_lock(active_lock):
         if force_full:
             active_store.reset_checkpoints()
-        else:
+        elif not only_two_hop:
             # 若上一輪同步所有檢查點皆已完成（無 in_progress / failed），則開啟新一輪週期性增量掃描，
             # 避免每週排程因舊 checkpoint 全數為 done 而永久跳過新通告（既有文件仍靠 doc_id/modified_date 去重跳過）。
             cp_summary = active_store.get_sync_status().get("checkpoints") or {}
@@ -152,11 +153,12 @@ def run_support_sync(
         try:
             # 1. 依 Support Information 主頁去重分組（多個 tc 共用同一個家族主頁）
             home_groups: Dict[str, List[str]] = {}
-            for prod in products:
-                home_url = str(prod.get("support_home_url", "")).strip()
-                tc = str(prod.get("tc", "")).strip().upper()
-                if home_url and tc:
-                    home_groups.setdefault(home_url, []).append(tc)
+            if not only_two_hop:
+                for prod in products:
+                    home_url = str(prod.get("support_home_url", "")).strip()
+                    tc = str(prod.get("tc", "")).strip().upper()
+                    if home_url and tc:
+                        home_groups.setdefault(home_url, []).append(tc)
 
             for home_url, tcs in home_groups.items():
                 home_key = f"home:{derive_doc_id(home_url)}"
@@ -229,8 +231,85 @@ def run_support_sync(
                         error_message=str(home_err)[:300],
                     )
 
+            # 1.5 第 2 跳精準白名單種子頁（例如 node/690527 Upgrade Planning 延伸之版本政策與相容性矩陣）
+            second_hop_seeds: List[Dict[str, Any]] = sources_cfg.get("second_hop_seeds", [])
+            if include_one_hop_matrix or only_two_hop:
+                for seed in second_hop_seeds:
+                    seed_url = str(seed.get("seed_url", "")).strip()
+                    if not seed_url:
+                        continue
+                    seed_id = derive_doc_id(seed_url)
+                    seed_cp_key = f"twohop_seed:{seed_id}"
+                    seed_cp = active_store.get_checkpoint(seed_cp_key)
+                    if not force_full and not only_two_hop and seed_cp and seed_cp.get("status") == "done":
+                        continue
+
+                    seed_tcs = [str(c).strip().upper() for c in (seed.get("product_codes") or []) if str(c).strip()]
+                    seed_prefixes = seed.get("allowed_path_prefixes") or allowed_prefixes
+                    seed_excludes = seed.get("exclude_substrings") or ["ibmsearch"]
+                    seed_max = int(seed.get("max_links", 30))
+
+                    active_store.upsert_checkpoint(seed_cp_key, status="in_progress", run_id=run_id)
+                    try:
+                        seed_html = active_crawler.fetch_html(seed_url)
+                        two_hop_links = extract_whitelisted_links(
+                            html=seed_html,
+                            base_url=seed_url,
+                            allowed_domains=allowed_domains,
+                            allowed_prefixes=seed_prefixes,
+                            keyword_rules=keyword_rules,
+                            max_links=seed_max,
+                            exclude_substrings=seed_excludes,
+                            require_keyword_match=False,
+                        )
+                        for link_url, link_type in two_hop_links:
+                            link_doc_id = derive_doc_id(link_url)
+                            link_key = f"twohop:{link_doc_id}"
+                            existing_meta = active_store.get_document_meta(link_doc_id)
+                            if not force_full and existing_meta is not None:
+                                active_store.merge_product_codes(link_doc_id, seed_tcs)
+                                counts["skipped"] += 1
+                                active_store.upsert_checkpoint(
+                                    link_key, status="done", last_doc_id=link_doc_id, run_id=run_id
+                                )
+                                continue
+                            try:
+                                sub_doc = active_crawler.fetch_document(
+                                    url=link_url,
+                                    product_codes=seed_tcs,
+                                    default_type=link_type,
+                                )
+                                sub_res = active_store.upsert_document(sub_doc)
+                                _record_write_and_maybe_flush(sub_res, link_key, 1, link_doc_id)
+                                active_store.upsert_checkpoint(
+                                    link_key, status="done", last_doc_id=link_doc_id, run_id=run_id
+                                )
+                            except Exception as sub_err:
+                                counts["errors"] += 1
+                                error_notes.append(f"twohop {link_url}: {sub_err}")
+                                active_store.upsert_checkpoint(
+                                    link_key,
+                                    status="failed",
+                                    last_doc_id=link_doc_id,
+                                    run_id=run_id,
+                                    error_message=str(sub_err)[:300],
+                                )
+                        active_store.flush_wal()
+                        active_store.upsert_checkpoint(
+                            seed_cp_key, status="done", last_doc_id=seed_id, run_id=run_id
+                        )
+                    except Exception as seed_err:
+                        counts["errors"] += 1
+                        error_notes.append(f"twohop_seed {seed_url}: {seed_err}")
+                        active_store.upsert_checkpoint(
+                            seed_cp_key,
+                            status="failed",
+                            run_id=run_id,
+                            error_message=str(seed_err)[:300],
+                        )
+
             # 2. 逐產品代碼同步 Flashes / Alerts / Security Bulletins（支援分頁斷點續傳與跨 tc 去重）
-            for prod in products:
+            for prod in ([] if only_two_hop else products):
                 tc = str(prod.get("tc", "")).strip().upper()
                 search_url = str(prod.get("search_url", "")).strip()
                 if not tc or not search_url:
