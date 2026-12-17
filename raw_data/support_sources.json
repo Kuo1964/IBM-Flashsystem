@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "lookback_years": 3,
+  "min_code_version": "8.4",
+  "max_matrix_links_per_home": 25,
+  "max_search_pages_per_tc": 10,
+  "request_delay_seconds": [1.2, 2.0],
+  "allowed_one_hop_domains": [
+    "www.ibm.com"
+  ],
+  "allowed_one_hop_path_prefixes": [
+    "/support/pages/",
+    "/docs/en/"
+  ],
+  "one_hop_keyword_rules": {
+    "release_notes": [
+      "release note",
+      "release-note",
+      "release_note",
+      "what's new",
+      "code level",
+      "ptf",
+      "firmware",
+      "fix list",
+      "upgrade"
+    ],
+    "compatibility_matrix": [
+      "compatibility",
+      "interoperability",
+      "support matrix",
+      "concurrent",
+      "lifecycle",
+      "end of support",
+      "eos",
+      "supported hardware",
+      "upgrade path"
+    ]
+  },
+  "products": [
+    {
+      "tc": "STPVGU",
+      "family": "SAN Volume Controller (SVC)",
+      "dc": "DD200+D600+DB600",
+      "support_home_url": "https://www.ibm.com/support/pages/support-information-san-volume-controller",
+      "search_url": "https://www.ibm.com/support/pages/ibmsearch?tc=STPVGU&dc=DD200+D600+DB600&sortby=desc"
+    },
+    {
+      "tc": "STSLR9",
+      "family": "FlashSystem 9500 / 9200 / 9100",
+      "dc": "DD200+D600+DB600",
+      "support_home_url": "https://www.ibm.com/support/pages/support-information-flashsystem-9000-family",
+      "search_url": "https://www.ibm.com/support/pages/ibmsearch?tc=STSLR9&dc=DD200+D600+DB600&sortby=desc"
+    },
+    {
+      "tc": "ST3FR7",
+      "family": "FlashSystem 7300 / 7200 / Storwize V7000",
+      "dc": "DD200+D600+DB600",
+      "support_home_url": "https://www.ibm.com/support/pages/support-information-flashsystem-7000-family",
+      "search_url": "https://www.ibm.com/support/pages/ibmsearch?tc=ST3FR7&dc=DD200+D600+DB600&sortby=desc"
+    },
+    {
+      "tc": "STHGUJ",
+      "family": "FlashSystem 5300 / 5200 / 5000 / V5xxx",
+      "dc": "DD200+D600+DB600",
+      "support_home_url": "https://www.ibm.com/support/pages/support-information-flashsystem-5000-family",
+      "search_url": "https://www.ibm.com/support/pages/ibmsearch?tc=STHGUJ&dc=DD200+D600+DB600&sortby=desc"
+    },
+    {
+      "tc": "SSJBYMI",
+      "family": "FlashSystem 9600",
+      "dc": "",
+      "support_home_url": "https://www.ibm.com/support/pages/support-information-flashsystem-9000-family",
+      "search_url": "https://www.ibm.com/support/pages/ibmsearch?tc=SSJBYMI&sortby=desc"
+    },
+    {
+      "tc": "SSKI3RM",
+      "family": "FlashSystem 7600",
+      "dc": "",
+      "support_home_url": "https://www.ibm.com/support/pages/support-information-flashsystem-7000-family",
+      "search_url": "https://www.ibm.com/support/pages/ibmsearch?tc=SSKI3RM&sortby=desc"
+    },
+    {
+      "tc": "SSTJB4",
+      "family": "FlashSystem 5600",
+      "dc": "",
+      "support_home_url": "https://www.ibm.com/support/pages/support-information-flashsystem-5000-family",
+      "search_url": "https://www.ibm.com/support/pages/ibmsearch?tc=SSTJB4&sortby=desc"
+    },
+    {
+      "tc": "SSEP5T",
+      "family": "FlashSystem C300",
+      "dc": "",
+      "support_home_url": "https://www.ibm.com/support/pages/support-information-flashsystem-c300",
+      "search_url": "https://www.ibm.com/support/pages/ibmsearch?tc=SSEP5T&sortby=desc"
+    },
+    {
+      "tc": "SSGBLEL",
+      "family": "FlashSystem C200",
+      "dc": "",
+      "support_home_url": "https://www.ibm.com/support/pages/support-information-flashsystem-c200",
+      "search_url": "https://www.ibm.com/support/pages/ibmsearch?tc=SSGBLEL&sortby=desc"
+    }
+  ]
+}

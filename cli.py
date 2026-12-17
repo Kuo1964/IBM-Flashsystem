@@ -2,13 +2,19 @@
 IBM FlashSystem 專家系統 - CLI 本地測試與管理工具
 """
 
-import sys
 import argparse
-import vector_store
+import json
+import sys
+
+import config
 import ingest
 import rag_core
+import support_store
+import support_sync
+import vector_store
 
-def main():
+
+def main() -> None:
     parser = argparse.ArgumentParser(description="IBM FlashSystem 專家系統 CLI 工具")
     subparsers = parser.add_subparsers(dest="command", help="可執行的子命令")
 
@@ -24,24 +30,31 @@ def main():
     ingest_parser.add_argument("--max-pages", type=int, default=100, help="每個入口網頁最多抓取子頁面數 (預設 100 頁)")
 
     # 3. 狀態檢視
-    stats_parser = subparsers.add_parser("stats", help="顯示當前知識庫統計資訊")
+    subparsers.add_parser("stats", help="顯示當前知識庫與 IBM Support 庫統計資訊")
+
+    # 4. IBM Support 增量與斷點續傳同步
+    sync_parser = subparsers.add_parser("sync-support", help="背景增量同步 IBM Support Flashes/Alerts/Release Notes/相容性矩陣")
+    sync_parser.add_argument("--force", action="store_true", help="重設斷點並強制重新檢查所有來源")
+    sync_parser.add_argument("--tc", action="append", default=None, help="指定僅同步特定產品代碼（可重複指定，例如 --tc STPVGU）")
+    sync_parser.add_argument("--no-matrix", action="store_true", help="略過 1 跳白名單 Release Notes 與相容性矩陣")
+    sync_parser.add_argument("--max-pages", type=int, default=None, help="每個產品代碼最多抓取搜尋頁數")
 
     args = parser.parse_args()
 
     if args.command == "query":
         print(f"\n🔍 正在使用中央零差別 RAG 核心檢索: '{args.text}' (Top {args.top_k}) ...\n")
         res = rag_core.process_query(query_text=args.text, top_k=args.top_k)
-        
+
         sources = res.get("sources", [])
         answer = res.get("answer", "")
-        
+
         if not sources:
             print("❌ 未找到匹配的技術資料。")
             return
-        
+
         for idx, src in enumerate(sources, 1):
             print(f"[{idx}] 分數: {src['score']:.2f} | 來源: {src['source']} (頁碼 {src['page']})")
-        
+
         print("\n=================== 資深專家解答 ===================")
         print(answer)
         print("===================================================\n")
@@ -49,14 +62,45 @@ def main():
     elif args.command == "ingest":
         ingest.run_ingestion(force_url=args.force_url, max_depth=args.depth, max_pages=args.max_pages)
 
+    elif args.command == "sync-support":
+        print("🔄 啟動 IBM Support 獨立知識庫增量同步（支援斷點續傳與跨產品代碼去重）...")
+        try:
+            summary = support_sync.run_support_sync(
+                trigger_source="cli",
+                force_full=args.force,
+                target_tcs=args.tc,
+                include_one_hop_matrix=not args.no_matrix,
+                max_search_pages=args.max_pages,
+            )
+            print(json.dumps(summary, ensure_ascii=False, indent=2))
+        except support_sync.SyncAlreadyRunningError as err:
+            print(f"⚠️ {err}")
+            sys.exit(1)
+
     elif args.command == "stats":
-        manifest = ingest.load_manifest()
-        pdf_count = sum(1 for v in manifest.values() if v.get("type") == "pdf")
-        url_count = sum(1 for v in manifest.values() if v.get("type") == "url")
+        manifest = {}
+        if config.MANIFEST_FILE.exists():
+            try:
+                manifest = json.loads(config.MANIFEST_FILE.read_text(encoding="utf-8"))
+            except Exception:
+                manifest = {}
+        pdf_count = sum(1 for v in manifest.values() if isinstance(v, dict) and v.get("type") == "pdf")
+        url_count = sum(1 for v in manifest.values() if isinstance(v, dict) and v.get("type") == "url")
+        sup_stats = support_store.get_support_store().get_sync_status()
         print("\n📊 IBM FlashSystem 專家知識庫統計:")
         print(f"  - 已載入紅皮書 (PDF): {pdf_count} 本")
         print(f"  - 已載入網頁連結 (URL): {url_count} 個")
-        print(f"  - Manifest 總記錄數: {len(manifest)} 項\n")
+        print(f"  - Manifest 總記錄數: {len(manifest)} 項")
+        print("\n📰 IBM Support 獨立知識庫統計:")
+        print(f"  - 總收錄通告/文件數: {sup_stats['total_documents']} 篇")
+        print(f"  - 獨立向量切片數: {sup_stats['vector_chunks']} 筆")
+        print(f"  - 分類分布: {sup_stats['by_doc_type']}")
+        print(f"  - 斷點狀態: {sup_stats['checkpoints']}")
+        last_sync = sup_stats.get("last_sync")
+        if last_sync:
+            print(f"  - 最近同步: {last_sync.get('started_at')} ({last_sync.get('status')})\n")
+        else:
+            print("  - 最近同步: 尚未執行\n")
     else:
         parser.print_help()
 
