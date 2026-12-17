@@ -129,17 +129,27 @@
     "local_import_dir": "raw_data/release_notes",
     "dhe_base_url": "https://public.dhe.ibm.com/storage/san/sanvc/release_notes/",
     "known_dhe_streams": [
-      "920_releasenotes.html",
       "913_releasenotes.html",
       "912_releasenotes.html",
       "911_releasenotes.html",
-      "910_releasenotes.html",
+      "91_releasenotes.html",
       "873_releasenotes.html",
       "872_releasenotes.html",
       "871_releasenotes.html",
-      "870_releasenotes.html",
-      "860_releasenotes.html",
-      "850_releasenotes.html"
+      "87_releasenotes.html",
+      "863_releasenotes.html",
+      "862_releasenotes.html",
+      "861_releasenotes.html",
+      "86_releasenotes.html",
+      "854_releasenotes.html",
+      "853_releasenotes.html",
+      "852_releasenotes.html",
+      "851_releasenotes.html",
+      "85_releasenotes.html",
+      "843_releasenotes.html",
+      "842_releasenotes.html",
+      "841_releasenotes.html",
+      "84_releasenotes.html"
     ],
     "apar_search_queries": [
       {

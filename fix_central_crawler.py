@@ -42,12 +42,16 @@ from support_sync import _acquire_sync_lock, load_support_sources
 
 _PTF_HEADER_PATTERN = re.compile(r"\b([89]\.\d+\.\d+\.\d+)\b")
 _STREAM_PATTERN = re.compile(r"\b([89]\.\d+\.\d+)\b")
-_DHE_FILENAME_STREAM = re.compile(r"([89])(\d)(\d)_releasenotes", re.IGNORECASE)
+_DHE_FILENAME_STREAM = re.compile(r"(?:^|/)([89])(\d)(\d)?_releasenotes\.html?$", re.IGNORECASE)
+_DHE_VALID_FILENAME = re.compile(r"^(?:8[4-9]|9\d)\d?_releasenotes\.html?$", re.IGNORECASE)
 
 _FIXED_HEADING_MARKERS = (
     "problems fixed",
     "fixes included",
     "issues fixed",
+    "issues resolved",
+    "security issues resolved",
+    "apars resolved",
     "fixed in",
     "resolved issues",
     "security fixes",
@@ -92,10 +96,11 @@ def infer_component(text: str) -> str:
 
 
 def infer_release_stream(title: str, source_url: str, fallback_version: str = "") -> str:
-    """從檔名、URL、標題或版本號推導 3 碼版本流（如 9.1.3、8.7.0）。"""
+    """從檔名、URL、標題或版本號推導 3 碼版本流（如 9.1.3、8.7.0；支援 87_releasenotes -> 8.7.0）。"""
     m_dhe = _DHE_FILENAME_STREAM.search(source_url or "")
     if m_dhe:
-        return f"{m_dhe.group(1)}.{m_dhe.group(2)}.{m_dhe.group(3)}"
+        minor2 = m_dhe.group(3) if m_dhe.group(3) is not None else "0"
+        return f"{m_dhe.group(1)}.{m_dhe.group(2)}.{minor2}"
     for blob in (title, source_url, fallback_version):
         m = _STREAM_PATTERN.search(blob or "")
         if m:
@@ -508,12 +513,28 @@ def run_release_notes_sync(
                             qkey, status="failed", cursor_page=current_page, run_id=run_id, error_message=str(q_err)[:300]
                         )
 
-            # ================= 軌道二：DHE 自動連通偵測補抓 =================
+            # ================= 軌道二：DHE 自動連通偵測與目錄動態探索補抓 =================
             if enable_track2_dhe:
                 dhe_reachable = bool(probe_fn())
                 if dhe_reachable:
                     dhe_base = str(rn_cfg.get("dhe_base_url", "https://public.dhe.ibm.com/storage/san/sanvc/release_notes/"))
-                    for fname in rn_cfg.get("known_dhe_streams") or []:
+                    stream_files: List[str] = list(rn_cfg.get("known_dhe_streams") or [])
+                    try:
+                        idx_html = active_crawler.fetch_html(dhe_base)
+                        idx_soup = BeautifulSoup(idx_html, "html.parser")
+                        discovered = sorted(
+                            {
+                                str(a.get("href", "")).strip()
+                                for a in idx_soup.find_all("a", href=True)
+                                if _DHE_VALID_FILENAME.match(str(a.get("href", "")).strip())
+                            }
+                        )
+                        if discovered:
+                            stream_files = discovered
+                    except Exception:
+                        pass
+
+                    for fname in stream_files:
                         rn_url = urljoin(dhe_base, str(fname))
                         did = derive_doc_id(rn_url)
                         cp_key = f"rn_track2:{did}"

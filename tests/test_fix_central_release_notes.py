@@ -72,6 +72,26 @@ class TestFixCentralReleaseNotes(unittest.TestCase):
         self.assertEqual(len(restrictions), 1)
         self.assertIn("HyperSwap", restrictions[0].summary)
 
+        # 驗證兩碼 LTS 檔名 (87_releasenotes.html -> 8.7.0) 與 "3. Issues Resolved / 3.2 APARs Resolved" 標題
+        lts_html = (
+            "<html><body><main><h1>Release Note for systems built with IBM Storage Virtualize</h1>"
+            "<h2>2. Known Issues and Restrictions</h2><ul><li>HU02999: Open issue on 8.7.0.</li></ul>"
+            "<h2>3. Issues Resolved</h2><h3>3.2 APARs Resolved</h3>"
+            "<table><tr><th>APAR</th><th>Fixed in</th><th>Summary</th></tr>"
+            "<tr><td>HU02888</td><td>8.7.0.14</td><td>Fixed node warmstart in 8.7.0.14.</td></tr></table>"
+            "</main></body></html>"
+        )
+        _, lts_issues = fix_central_crawler.parse_release_note_html(
+            html=lts_html,
+            source_url="https://public.dhe.ibm.com/storage/san/sanvc/release_notes/87_releasenotes.html",
+            product_codes=["STPVGU"],
+        )
+        lts_by_apar = {it.apar_id: it for it in lts_issues if it.apar_id}
+        self.assertEqual(lts_by_apar["HU02888"].release_stream, "8.7.0")
+        self.assertEqual(lts_by_apar["HU02888"].ptf_version, "8.7.0.14")
+        self.assertEqual(lts_by_apar["HU02888"].status, "fixed")
+        self.assertEqual(lts_by_apar["HU02999"].status, "open_known_issue")
+
     def test_three_track_sync_local_import_dhe_skip_and_agent_query(self) -> None:
         """驗證三軌同步：軌道一去重、軌道二 DHE 不可連通優雅跳過、軌道三本機匯入，以及 Agent 精準查詢。"""
         with tempfile.TemporaryDirectory() as tmp:
