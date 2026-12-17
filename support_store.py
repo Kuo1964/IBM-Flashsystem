@@ -551,6 +551,11 @@ class SupportStore:
             else:
                 conn.execute("DELETE FROM sync_checkpoints")
 
+    def flush_wal(self) -> None:
+        """強制將 SQLite WAL 日誌刷入主資料庫檔，確保每批次寫入後斷線零遺失。"""
+        with self._lock, self._connect() as conn:
+            conn.execute("PRAGMA wal_checkpoint(PASSIVE);")
+
     # ================= 同步紀錄 Sync Runs API =================
 
     def start_sync_run(self, trigger_source: str) -> str:

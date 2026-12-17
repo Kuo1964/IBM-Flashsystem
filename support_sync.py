@@ -81,6 +81,7 @@ def run_support_sync(
     target_tcs: Optional[Sequence[str]] = None,
     include_one_hop_matrix: bool = True,
     max_search_pages: Optional[int] = None,
+    commit_batch_size: int = 100,
     store: Optional[SupportStore] = None,
     crawler: Optional[IBMSupportCrawler] = None,
     sources_file: Optional[Path] = None,
@@ -125,6 +126,28 @@ def run_support_sync(
         run_id = active_store.start_sync_run(trigger_source=trigger_source)
         counts = {"added": 0, "updated": 0, "skipped": 0, "errors": 0}
         error_notes: List[str] = []
+        written_since_flush = 0
+
+        def _record_write_and_maybe_flush(write_status: str, checkpoint_key: str, cursor_page: int, last_id: str) -> None:
+            nonlocal written_since_flush
+            counts[write_status] += 1
+            if write_status in ("added", "updated"):
+                written_since_flush += 1
+                if commit_batch_size > 0 and written_since_flush >= commit_batch_size:
+                    active_store.flush_wal()
+                    active_store.upsert_checkpoint(
+                        checkpoint_key,
+                        status="in_progress",
+                        cursor_page=cursor_page,
+                        last_doc_id=last_id,
+                        run_id=run_id,
+                    )
+                    written_since_flush = 0
+                    print(
+                        f"[SupportSync 批次落盤] 累計新增={counts['added']} 更新={counts['updated']} "
+                        f"跳過={counts['skipped']} 錯誤={counts['errors']} (checkpoint={checkpoint_key}, page={cursor_page})",
+                        flush=True,
+                    )
 
         try:
             # 1. 依 Support Information 主頁去重分組（多個 tc 共用同一個家族主頁）
@@ -272,7 +295,7 @@ def run_support_sync(
                                     counts["skipped"] += 1
                                     continue
                                 res = active_store.upsert_document(doc)
-                                counts[res] += 1
+                                _record_write_and_maybe_flush(res, tc_key, page_num, did)
                             except Exception as doc_err:
                                 counts["errors"] += 1
                                 error_notes.append(f"doc {entry.get('url')}: {doc_err}")
