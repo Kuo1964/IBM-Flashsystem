@@ -16,7 +16,7 @@ import re
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
-from urllib.parse import urljoin, urlparse
+from urllib.parse import parse_qs, urljoin, urlparse
 
 import httpx
 from bs4 import BeautifulSoup
@@ -325,60 +325,112 @@ class IBMSupportCrawler:
                 time.sleep((attempt + 1) * 1.5)
         raise RuntimeError(f"無法下載 IBM Support 頁面 ({url}): {last_err}")
 
+    IBM_SEARCH_API_URL = "https://www-api.ibm.com/search/api/v1/ibmcom/appid/dblue/responseFormat/json"
+
+    def _fetch_ibmsearch_api_entries(
+        self,
+        search_url: str,
+        page_num: int = 1,
+        page_size: int = 20,
+    ) -> List[Dict[str, Any]]:
+        """
+        直接呼叫 IBM Support 搜尋頁底層 JSON API 取得精準分頁清單與 dcdate。
+        免開瀏覽器且支援 fr 偏移量真正分頁。
+        """
+        parsed = urlparse(search_url)
+        qs = parse_qs(parsed.query)
+        tc = (qs.get("tc") or [""])[0].strip()
+        raw_dc = (qs.get("dc") or [""])[0].strip()
+        query_str = (qs.get("q") or [""])[0].strip()
+
+        filter_parts = ["language:en"]
+        if tc:
+            filter_parts.append(f"(tscategory:{tc})")
+        if raw_dc:
+            dc_codes = [c.strip() for c in re.split(r"[\s+]+", raw_dc) if c.strip()]
+            if dc_codes:
+                dc_expr = " OR ".join(f"tsdoctype:{c}" for c in dc_codes)
+                filter_parts.append(f"({dc_expr})")
+
+        params = {
+            "query": query_str,
+            "nr": str(page_size),
+            "fr": str(max(0, (page_num - 1) * page_size)),
+            "sortby": "-dcdate",
+            "scope": "dblue",
+            "rmdt": "dcdate,ratings,socialtags,scope",
+            "disableGrouping": "title_snippet",
+            "filter": "(" + " AND ".join(filter_parts) + ")",
+            "sm": "true",
+        }
+        headers = {"User-Agent": DEFAULT_USER_AGENT, "Accept": "application/json"}
+        with httpx.Client(timeout=self.timeout_seconds, follow_redirects=True, headers=headers) as client:
+            resp = client.get(self.IBM_SEARCH_API_URL, params=params)
+            resp.raise_for_status()
+            payload = resp.json()
+
+        sr = ((payload.get("resultset") or {}).get("searchresults") or {})
+        items = sr.get("searchresultlist") or []
+        entries: List[Dict[str, Any]] = []
+        for item in items:
+            url = str(item.get("url") or "").strip()
+            title = str(item.get("title") or "").strip()
+            if not url or not title:
+                continue
+            dcdate = ""
+            for attr in item.get("docattributes") or []:
+                if isinstance(attr, dict) and attr.get("dcdate"):
+                    dcdate = parse_date_to_iso(str(attr["dcdate"]))
+                    break
+            entries.append(
+                {
+                    "doc_id": derive_doc_id(url),
+                    "title": title,
+                    "url": url.split("#", 1)[0],
+                    "modified_date": dcdate,
+                }
+            )
+        return entries
+
     def fetch_ibmsearch_page_entries(
         self,
         search_url: str,
         page_num: int = 1,
+        page_size: int = 20,
     ) -> List[Dict[str, Any]]:
         """
-        抓取 ibmsearch 單頁清單（支援 Playwright 動態渲染與 XHR JSON 攔截）。
-        回傳清單項目包含 doc_id, title, url, modified_date。
+        抓取 ibmsearch 單頁清單：
+        - 測試注入 http_fetcher 時走離線 HTML 解析路徑。
+        - 正式環境優先直連 IBM Search JSON API（真正支援 fr 分頁與 dcdate），失敗再回退 Playwright。
         """
         paged_url = f"{search_url}&page={page_num}" if "?" in search_url else f"{search_url}?page={page_num}"
-        entries: List[Dict[str, Any]] = []
-
-        # 若測試注入了自訂 fetcher，直接解析 HTML
         if self._http_fetcher is not None:
             html = self._http_fetcher(paged_url)
-            return self._extract_search_entries_from_html(html, paged_url)
+            return self._dedup_entries(self._extract_search_entries_from_html(html, paged_url))
+
+        entries: List[Dict[str, Any]] = []
+        try:
+            entries = self._fetch_ibmsearch_api_entries(search_url, page_num=page_num, page_size=page_size)
+            self._polite_sleep()
+            return self._dedup_entries(entries)
+        except Exception as api_err:
+            print(f"[IBMSupportCrawler 警告] IBM Search JSON API 失敗，改用 Playwright 回退 ({search_url}): {api_err}")
 
         try:
             from playwright.sync_api import sync_playwright
-
-            captured_json: List[Dict[str, Any]] = []
-
-            def _on_response(response: Any) -> None:
-                try:
-                    ct = response.headers.get("content-type", "")
-                    if "json" in ct.lower() and ("search" in response.url.lower() or "support" in response.url.lower()):
-                        payload = response.json()
-                        if isinstance(payload, dict):
-                            captured_json.append(payload)
-                except Exception:
-                    pass
 
             with sync_playwright() as p:
                 browser = p.chromium.launch(headless=True)
                 context = browser.new_context(user_agent=DEFAULT_USER_AGENT)
                 page = context.new_page()
-                page.on("response", _on_response)
                 page.goto(paged_url, wait_until="domcontentloaded", timeout=int(self.timeout_seconds * 1000))
                 page.wait_for_timeout(3500)
                 rendered_html = page.content()
                 browser.close()
 
-            for payload in captured_json:
-                entries.extend(self._extract_entries_from_json_payload(payload))
-
-            if not entries:
-                entries = self._extract_search_entries_from_html(rendered_html, paged_url)
+            entries = self._extract_search_entries_from_html(rendered_html, paged_url)
         except Exception as exc:
-            print(f"[IBMSupportCrawler 警告] Playwright 抓取 ibmsearch 失敗 ({paged_url})，嘗試 httpx 回退: {exc}")
-            try:
-                html = self.fetch_html(paged_url)
-                entries = self._extract_search_entries_from_html(html, paged_url)
-            except Exception as inner_exc:
-                print(f"[IBMSupportCrawler 錯誤] httpx 回退亦失敗 ({paged_url}): {inner_exc}")
+            print(f"[IBMSupportCrawler 警告] Playwright 回退亦失敗 ({paged_url}): {exc}")
 
         self._polite_sleep()
         return self._dedup_entries(entries)

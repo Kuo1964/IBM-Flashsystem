@@ -3,7 +3,7 @@
   "lookback_years": 3,
   "min_code_version": "8.4",
   "max_matrix_links_per_home": 25,
-  "max_search_pages_per_tc": 10,
+  "max_search_pages_per_tc": 20,
   "request_delay_seconds": [1.2, 2.0],
   "allowed_one_hop_domains": [
     "www.ibm.com"
@@ -90,14 +90,14 @@
       "tc": "SSEP5T",
       "family": "FlashSystem C300",
       "dc": "",
-      "support_home_url": "https://www.ibm.com/support/pages/support-information-flashsystem-c300",
+      "support_home_url": "",
       "search_url": "https://www.ibm.com/support/pages/ibmsearch?tc=SSEP5T&sortby=desc"
     },
     {
       "tc": "SSGBLEL",
       "family": "FlashSystem C200",
       "dc": "",
-      "support_home_url": "https://www.ibm.com/support/pages/support-information-flashsystem-c200",
+      "support_home_url": "",
       "search_url": "https://www.ibm.com/support/pages/ibmsearch?tc=SSGBLEL&sortby=desc"
     }
   ]
