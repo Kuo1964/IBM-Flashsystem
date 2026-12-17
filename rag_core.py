@@ -13,6 +13,7 @@ import httpx
 import config
 import prompts
 import research_agent
+import support_store
 import vector_store
 
 class RAGEngine:
@@ -467,6 +468,28 @@ class RAGEngine:
             return valid_results[0]
         return ""
 
+    @staticmethod
+    def _classify_support_relevance(query_text: str, intent: str) -> str:
+        """
+        評估提問對 IBM Support 動態情報（Flashes / Alerts / Bulletins / Release Notes / 相容性矩陣）的依賴程度。
+        回傳 'high'（強制高權重並聯）或 'low'（僅在高度命中關鍵 Flash 時附加提醒）。
+        """
+        if intent == "tier3_troubleshoot":
+            return "high"
+        q_lower = (query_text or "").lower()
+        high_signals = (
+            "cmmvc", "apar", "cve-", "flash", "bulletin", "alert", "known issue",
+            "已知問題", "通告", "漏洞", "修復", "workaround", "臨時處置",
+            "upgrade", "升級", "code level", "推薦版本", "recommended", "ptf",
+            "release note", "compatibility", "interoperability", "support matrix",
+            "相容", "兼容", "生命週期", "eos", "end of support", "reboot", "當機", "故障", "報錯", "錯誤碼",
+        )
+        if any(sig in q_lower for sig in high_signals):
+            return "high"
+        if re.search(r"\b(?:hu|ij|dt)\d{4,7}\b", q_lower):
+            return "high"
+        return "low"
+
     @classmethod
     def process_query(
         cls,
@@ -476,7 +499,7 @@ class RAGEngine:
         progress_callback: Optional[Callable[[str], None]] = None,
     ) -> Dict[str, Any]:
         """
-        企業級技術客服推理主管道 (LLM 縮寫轉譯 + 4-Tier 意圖分流 + Session 隔離檢索)
+        企業級技術客服推理主管道 (LLM 縮寫轉譯 + 4-Tier 意圖分流 + Session 隔離檢索 + Support 智慧並聯)
         """
         start_time = time.time()
         q_raw = query_text.strip()
@@ -489,14 +512,51 @@ class RAGEngine:
         # 2. 多輪意圖補齊 (若有多輪歷史)
         search_query = cls.condense_followup_query(chat_history or [], q_raw)
 
+        # 2.5 先行判定意圖與 Support 庫相關等級（高相關優先並聯，低相關高門檻附加提醒）
+        intent = cls.classify_intent(q_raw)
+        support_relevance = cls._classify_support_relevance(q_raw, intent)
+
         # 3. 檢索純淨技術正文 (支援轉譯詞最高優先權加權 + 目錄頁自動去噪過濾)
         retrieved_chunks = vector_store.query_kb(search_query, top_k=top_k, expanded_terms=expanded_terms)
 
+        # 3.1 並聯檢索獨立輕量 IBM Support 知識庫（零影響主庫效能）
+        support_chunks: List[Dict[str, Any]] = []
+        rn_issue_block = ""
+        try:
+            sup_store = support_store.get_support_store()
+            raw_support = sup_store.search_support(
+                search_query,
+                top_k=6 if support_relevance == "high" else 2,
+            )
+            if support_relevance == "high":
+                support_chunks = raw_support
+            else:
+                support_chunks = [c for c in raw_support if float(c.get("similarity_score", 0.0)) >= 0.78]
+
+            # 若提問包含具體微碼版本號且涉及修正/已知問題/Release Note，附加結構化已修正與未修正清單
+            ver_match = re.search(r"\b([89]\.\d+\.\d+(?:\.\d+)?)\b", q_raw)
+            if ver_match and support_relevance == "high":
+                target_ver = ver_match.group(1)
+                fixed_hits = sup_store.query_release_note_issues(version=target_ver, status="fixed", limit=12)
+                open_hits = sup_store.query_release_note_issues(version=target_ver, status="open_known_issue", limit=8)
+                if fixed_hits or open_hits:
+                    lines = [f"【IBM Storage Virtualize {target_ver} Release Notes / APAR 結構化問題對照】"]
+                    if fixed_hits:
+                        lines.append(f"• 已修正問題 (Fixed, 顯示前 {len(fixed_hits)} 筆):")
+                        for it in fixed_hits:
+                            lines.append(f"  - [{it['ptf_version']} | {it['apar_id'] or it['component']}] {it['summary'][:240]} | URL: {it['source_url']}")
+                    if open_hits:
+                        lines.append(f"• 尚未修正已知問題 (Open Known Issues, 顯示前 {len(open_hits)} 筆):")
+                        for it in open_hits:
+                            lines.append(f"  - [{it['ptf_version']} | {it['apar_id'] or it['component']}] {it['summary'][:240]} | URL: {it['source_url']}")
+                    rn_issue_block = "\n".join(lines) + "\n\n"
+        except Exception as sup_err:
+            print(f"[SupportStore 警告] Support 庫並聯檢索略過: {sup_err}")
+
         # 🛡️ 零上下文安全熔斷保護 (Zero-Context Circuit Breaker)
-        # 當知識庫未檢索到任何相關片段時，直接阻斷，嚴禁將空 Context 送入模型誘發數列循環幻覺
-        if not retrieved_chunks:
+        # 當主庫與 Support 庫皆未檢索到任何相關片段時，直接阻斷，嚴禁將空 Context 送入模型誘發幻覺
+        if not retrieved_chunks and not support_chunks:
             duration = round(time.time() - start_time, 2)
-            intent = cls.classify_intent(q_raw)
             fallback_msg = "【官方技術資料庫檢索結果】：知識庫中未檢索到與您提問直接相關的 IBM 官方技術文檔。\n\n💡 **建議線上確認方式 (CLI)**：\n- 零件料號與節點 VPD 查詢：`lsnodevpd <node_id>` 或 `lsdrive <drive_id>`\n- 開機硬碟狀態查詢：`lsbootdrive`\n- 系統事件與錯誤查詢：`lseventlog`\n- 系統狀態檢視：`lssystem` 或 `sainfo lsservicestatus`"
             return {
                 "status": "success",
@@ -509,9 +569,11 @@ class RAGEngine:
                 "cached": False
             }
 
+        combined_chunks = (support_chunks + retrieved_chunks) if support_relevance == "high" else (retrieved_chunks + support_chunks)
+
         # 整理出處清單
         sources_list = []
-        for idx, item in enumerate(retrieved_chunks, 1):
+        for idx, item in enumerate(combined_chunks, 1):
             meta = item.get("metadata", {})
             sources_list.append({
                 "id": idx,
@@ -524,7 +586,22 @@ class RAGEngine:
             })
 
         # 3. 構建純淨技術上下文
-        context_str = ""
+        context_str = rn_issue_block
+        if support_chunks:
+            sup_header = (
+                "【IBM 原廠最新 Support 通告 / 已知問題 / 相容性佐證（高優先級）】"
+                if support_relevance == "high"
+                else "【相關 IBM 原廠通告提醒（僅供末段補充參考，勿偏離主問題）】"
+            )
+            context_str += f"{sup_header}\n"
+            for idx, item in enumerate(support_chunks, 1):
+                meta = item.get("metadata", {})
+                meta_line = support_store.format_support_metadata_line(meta)
+                context_str += (
+                    f"[S{idx}] {meta.get('source', 'IBM Support')} | {meta_line}\n"
+                    f"{item['content']}\n\n"
+                )
+
         for idx, item in enumerate(retrieved_chunks, 1):
             meta = item.get("metadata", {})
             source = meta.get("source", "未知來源")
@@ -589,7 +666,7 @@ class RAGEngine:
                     agent_res = agent.run(
                         query_text=q_raw,
                         chat_history=chat_history,
-                        initial_chunks=retrieved_chunks,
+                        initial_chunks=combined_chunks,
                         intent=intent,
                         clash_block=clash_block,
                         max_rounds=10,
@@ -672,7 +749,7 @@ class RAGEngine:
 
         # Level 3: 保底層（確定性專家合成）
         if not answer_text or len(answer_text) < 50:
-            answer_text = cls._synthesize_expert_fallback(q_raw, retrieved_chunks)
+            answer_text = cls._synthesize_expert_fallback(q_raw, combined_chunks)
             used_provider = "確定性專家合成引擎 (Deterministic Fallback)"
 
         # 5. 標準化 Markdown 圖片路徑為 Web 路由 /api/images/...

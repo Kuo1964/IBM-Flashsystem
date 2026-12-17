@@ -46,7 +46,26 @@ else:
 STATIC_DIR = BUNDLE_DIR / "static" if (BUNDLE_DIR / "static").exists() else APP_DIR / "static"
 
 # 自動建立所需目錄
-for directory in [RAW_DATA_DIR, RAW_PDF_DIR, LOCAL_DATA_DIR, EXTRACTED_IMAGES_DIR, VECTOR_DB_DIR]:
+SUPPORT_SOURCES_FILE = RAW_DATA_DIR / "support_sources.json"
+SUPPORT_SQLITE_PATH = Path(
+    os.getenv("SUPPORT_SQLITE_PATH", str(LOCAL_DATA_DIR / "support_kb.sqlite3"))
+).resolve()
+SUPPORT_VECTOR_DB_DIR = Path(
+    os.getenv("SUPPORT_VECTOR_DB_DIR", str(LOCAL_DATA_DIR / "support_vector_db"))
+).resolve()
+SUPPORT_SYNC_LOCK_FILE = LOCAL_DATA_DIR / "support_sync.lock"
+SUPPORT_LOOKBACK_YEARS = int(os.getenv("SUPPORT_LOOKBACK_YEARS", "3"))
+SUPPORT_MIN_VERSION = os.getenv("SUPPORT_MIN_VERSION", "8.4")
+SUPPORT_LIVE_FETCH_ENABLED = os.getenv("SUPPORT_LIVE_FETCH_ENABLED", "true").lower() == "true"
+
+for directory in [
+    RAW_DATA_DIR,
+    RAW_PDF_DIR,
+    LOCAL_DATA_DIR,
+    EXTRACTED_IMAGES_DIR,
+    VECTOR_DB_DIR,
+    SUPPORT_VECTOR_DB_DIR,
+]:
     directory.mkdir(parents=True, exist_ok=True)
 
 # 自動解析 .env 檔案 (支援專案根目錄與 ~/.ibm_flashsystem_kb/.env)

@@ -10,6 +10,8 @@ import pymupdf as fitz
 import config
 import grounding_auditor
 import prompts
+import support_crawler
+import support_store
 import vector_store
 
 
@@ -197,6 +199,81 @@ def _build_gemini_tool_declarations() -> List[Dict[str, Any]]:
                         },
                         "required": ["command_names"]
                     }
+                },
+                {
+                    "name": "search_support_bulletins",
+                    "description": (
+                        "檢索本地獨立的 IBM Support 知識庫，涵蓋現役 SVC 與 FlashSystem 全系列之 Flashes、Alerts、"
+                        "Security Bulletins、Support Information 推薦微碼、Release Notes 與相容性矩陣。"
+                        "適合排查已知問題、查詢 APAR/CVE、確認受影響/修復微碼版本與升級相容性。"
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "queries": {
+                                "type": "ARRAY",
+                                "items": {"type": "STRING"},
+                                "description": "1 至 3 個查詢詞（例如 ['HU02510', 'FlashSystem 9500 recommended code level']）。"
+                            },
+                            "product_codes": {
+                                "type": "ARRAY",
+                                "items": {"type": "STRING"},
+                                "description": "選填。IBM 產品代碼過濾（如 ['STPVGU', 'STSLR9']）。"
+                            },
+                            "doc_types": {
+                                "type": "ARRAY",
+                                "items": {"type": "STRING"},
+                                "description": "選填。文件類型過濾（flash / security_bulletin / alert / support_home / release_notes / compatibility_matrix）。"
+                            }
+                        },
+                        "required": ["queries"]
+                    }
+                },
+                {
+                    "name": "fetch_live_ibm_support",
+                    "description": (
+                        "僅在本地 search_support_bulletins 查無結果、且使用者詢問剛發布的 APAR/CVE 或最新通告時使用。"
+                        "即時向 IBM Support 補查最新通告並自動寫入本地快取。每次對話最多呼叫 1 次。"
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "query_or_id": {
+                                "type": "STRING",
+                                "description": "精準的 APAR 編號、CVE 編號或最新通告關鍵字（例如 'CVE-2025-12345' 或 'HU02600'）。"
+                            }
+                        },
+                        "required": ["query_or_id"]
+                    }
+                },
+                {
+                    "name": "query_release_note_issues",
+                    "description": (
+                        "精準查詢結構化的 Storage Virtualize 各版本 Release Notes 與 APAR 問題表，"
+                        "可明確區分每一版本「已修正問題 (fixed)」與「尚未修正已知問題 (open_known_issue) / 限制條款 (restriction)」。"
+                        "當使用者詢問某版本修了什麼、還有哪些未修正問題、或特定 APAR 在哪一版修正時應優先調用。"
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "version": {
+                                "type": "STRING",
+                                "description": "選填。精準 PTF 版本（如 '9.1.3.4'）或主版本流（如 '9.1.3'、'8.7.0'）。"
+                            },
+                            "status": {
+                                "type": "STRING",
+                                "description": "選填。過濾狀態：'fixed'（已修正）、'open_known_issue'（尚未修正）或 'restriction'（限制條款）。"
+                            },
+                            "apar_id": {
+                                "type": "STRING",
+                                "description": "選填。精準 APAR 或 CVE 編號（如 'HU02510'、'CVE-2026-12345'）。"
+                            },
+                            "keyword": {
+                                "type": "STRING",
+                                "description": "選填。現象或子系統關鍵字（如 'replication'、'reboot'、'compression'）。"
+                            }
+                        }
+                    }
                 }
             ]
         }
@@ -221,6 +298,7 @@ class ResearchAgent:
         self.collected_evidence: List[str] = []
         self.tool_trace: List[Dict[str, Any]] = []
         self._dedup_calls: Dict[Tuple[str, str], int] = {}
+        self._live_support_calls: int = 0
 
     def _emit_progress(self, message: str) -> None:
         """安全發送進度事件給呼叫端（例如 Web UI SSE 串流）。"""
@@ -529,6 +607,166 @@ class ResearchAgent:
         self.collected_evidence.append(res[:3000])
         return res
 
+    def _tool_search_support_bulletins(self, args: Dict[str, Any]) -> str:
+        """實作工具 5：檢索本地獨立 IBM Support 知識庫（Flashes / Bulletins / Release Notes / 相容性矩陣）。"""
+        raw_queries = args.get("queries") or []
+        if isinstance(raw_queries, str):
+            raw_queries = [raw_queries]
+        queries = [str(q).strip() for q in raw_queries if str(q).strip()][:3]
+        if not queries:
+            return "錯誤：請提供至少 1 個查詢關鍵字或 APAR/CVE 編號。"
+
+        product_codes = args.get("product_codes") or None
+        doc_types = args.get("doc_types") or None
+        store = support_store.get_support_store()
+
+        blocks: List[str] = []
+        seen_ids: Set[str] = set()
+        for q in queries:
+            hits = store.search_support(q, product_codes=product_codes, doc_types=doc_types, top_k=5)
+            for item in hits:
+                meta = item.get("metadata") or {}
+                did = str(meta.get("doc_id") or "")
+                if did and did in seen_ids:
+                    continue
+                if did:
+                    seen_ids.add(did)
+                self._record_source(
+                    source_name=meta.get("source", "IBM Support"),
+                    page=meta.get("modified_date") or meta.get("published_date") or "Latest",
+                    score=float(item.get("similarity_score", 0.85)),
+                    item_type="support_bulletin",
+                    url=meta.get("url"),
+                )
+                meta_line = support_store.format_support_metadata_line(meta)
+                snippet = str(item.get("content") or "")[:_MAX_SNIPPET_CHARS]
+                blocks.append(
+                    f"### {meta.get('title', 'IBM Support 通告')} [{meta.get('doc_type', 'flash')}]\n"
+                    f"- {meta_line}\n"
+                    f"{snippet}"
+                )
+
+        if not blocks:
+            return (
+                "本地 IBM Support 知識庫查無符合條件之通告。"
+                "若使用者詢問最新發布之特定 APAR/CVE，可呼叫 `fetch_live_ibm_support` 即時補查 1 次。"
+            )
+        res = "\n\n".join(blocks)
+        self.collected_evidence.append(res[:3000])
+        return res
+
+    def _tool_fetch_live_ibm_support(self, args: Dict[str, Any]) -> str:
+        """實作工具 6：本地查無最新 APAR/CVE 時即時向 IBM Support 補查並非同步寫回本地快取（每次對話限 1 次）。"""
+        if not config.SUPPORT_LIVE_FETCH_ENABLED:
+            return "目前系統設定為離線模式（SUPPORT_LIVE_FETCH_ENABLED=false），未執行即時外部補查。"
+        if self._live_support_calls >= 1:
+            return "[即時補查次數上限] 本次對話已執行過 1 次 IBM Support 即時補查，請依據現有證據整理回覆。"
+
+        query_or_id = str(args.get("query_or_id") or "").strip()
+        if not query_or_id:
+            return "錯誤：請提供要即時補查的 APAR/CVE 編號或關鍵字。"
+
+        self._live_support_calls += 1
+        self._emit_progress(f"🌐 正在向 IBM Support 即時補查最新通告：{query_or_id} ...")
+        docs = support_crawler.live_search_ibm_support(query_or_id, max_results=3, timeout_seconds=8.0)
+        if not docs:
+            return f"向 IBM Support 即時查詢 `{query_or_id}` 未取得結果或連線逾時，請誠實告知使用者並建議至 IBM Support 官網確認。"
+
+        store = support_store.get_support_store()
+
+        def _persist_live_cache() -> None:
+            run_id = store.start_sync_run(trigger_source="live_cache")
+            counts = {"added": 0, "updated": 0, "skipped": 0}
+            try:
+                for d in docs:
+                    counts[store.upsert_document(d)] += 1
+                store.finish_sync_run(
+                    run_id=run_id,
+                    status="success",
+                    added_count=counts["added"],
+                    updated_count=counts["updated"],
+                    skipped_count=counts["skipped"],
+                )
+            except Exception as cache_err:
+                store.finish_sync_run(run_id=run_id, status="failed", error_message=str(cache_err)[:300])
+
+        import threading
+        threading.Thread(target=_persist_live_cache, name="ibm-support-live-cache", daemon=True).start()
+
+        blocks: List[str] = []
+        for doc in docs:
+            self._record_source(
+                source_name=f"IBM Support ({doc.doc_type}): {doc.title}",
+                page=doc.modified_date or doc.published_date or "Live",
+                score=0.92,
+                item_type="support_bulletin",
+                url=doc.url,
+            )
+            meta_line = support_store.format_support_metadata_line(
+                {
+                    "modified_date": doc.modified_date,
+                    "published_date": doc.published_date,
+                    "affected_versions": doc.affected_versions,
+                    "fixed_versions": doc.fixed_versions,
+                    "apar_cve_ids": doc.apar_cve_ids,
+                    "url": doc.url,
+                }
+            )
+            blocks.append(
+                f"### [即時補查] {doc.title}\n"
+                f"- {meta_line}\n"
+                f"{doc.markdown_body[:_MAX_SNIPPET_CHARS]}"
+            )
+
+        res = "\n\n".join(blocks)
+        self.collected_evidence.append(res[:3000])
+        return res
+
+    def _tool_query_release_note_issues(self, args: Dict[str, Any]) -> str:
+        """實作工具 7：查詢結構化 Release Notes / APAR 問題表（精準區分已修正與尚未修正）。"""
+        version = args.get("version") or None
+        status = args.get("status") or None
+        apar_id = args.get("apar_id") or None
+        keyword = args.get("keyword") or None
+
+        store = support_store.get_support_store()
+        items = store.query_release_note_issues(
+            version=version,
+            status=status,
+            apar_id=apar_id,
+            keyword=keyword,
+            limit=30,
+        )
+        if not items:
+            return "本地 Release Note / APAR 結構化問題表查無符合條件之條目，可改用 `search_support_bulletins` 進一步檢索。"
+
+        fixed_lines: List[str] = []
+        open_lines: List[str] = []
+        for it in items:
+            self._record_source(
+                source_name=f"IBM Release Note / APAR ({it['ptf_version']})",
+                page=it["status"],
+                score=0.94,
+                item_type="support_bulletin",
+                url=it["source_url"],
+            )
+            tag = f"[{it['ptf_version']} | {it['apar_id'] or it['component']}]"
+            line = f"- {tag} {it['summary'][:320]} ({it['source_url']})"
+            if it["status"] == "fixed":
+                fixed_lines.append(line)
+            else:
+                open_lines.append(line)
+
+        sections: List[str] = []
+        if fixed_lines:
+            sections.append(f"### ✅ 已修正問題 (Fixed, 共 {len(fixed_lines)} 筆)\n" + "\n".join(fixed_lines[:20]))
+        if open_lines:
+            sections.append(f"### ⚠️ 尚未修正已知問題 / 限制 (Open Known Issues, 共 {len(open_lines)} 筆)\n" + "\n".join(open_lines[:15]))
+
+        res = "\n\n".join(sections)
+        self.collected_evidence.append(res[:3000])
+        return res
+
     def _dispatch_tool(self, tool_name: str, args: Dict[str, Any]) -> str:
         """統一分派工具呼叫，並內建防重複呼叫保護。"""
         try:
@@ -549,6 +787,9 @@ class ResearchAgent:
             "inspect_redbook_toc": self._tool_inspect_redbook_toc,
             "read_pdf_pages": self._tool_read_pdf_pages,
             "verify_cli_commands": self._tool_verify_cli_commands,
+            "search_support_bulletins": self._tool_search_support_bulletins,
+            "fetch_live_ibm_support": self._tool_fetch_live_ibm_support,
+            "query_release_note_issues": self._tool_query_release_note_issues,
         }
         handler = handlers.get(tool_name)
         if not handler:

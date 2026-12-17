@@ -21,6 +21,8 @@ import vector_store
 import ingest
 import prompts
 import rag_core
+import support_store
+import support_sync
 from key_manager import KeyManager
 
 print(f"📦 [Web Portal] 已綁定向量庫路徑: {config.VECTOR_DB_DIR}")
@@ -411,7 +413,8 @@ async def get_kb_statistics():
         "total_chunks_estimate": total_chunks,
         "embedding_model": config.EMBEDDING_MODEL,
         "llm_model": config.LLM_MODEL,
-        "vision_model": config.VISION_MODEL
+        "vision_model": config.VISION_MODEL,
+        "support_kb_stats": support_store.get_support_store().get_sync_status(),
     }
 
 
@@ -707,6 +710,50 @@ async def clear_query_cache(request: Request):
     count = len(QUERY_CACHE)
     QUERY_CACHE.clear()
     return {"status": "success", "cleared_entries": count, "message": "語意快取已成功清空"}
+
+
+class SupportSyncTriggerRequest(BaseModel):
+    force_full: bool = False
+    target_tcs: Optional[List[str]] = None
+    include_one_hop_matrix: bool = True
+
+
+@app.get("/api/admin/support-sync/status")
+def get_support_sync_status(request: Request) -> Dict[str, Any]:
+    """查詢 IBM Support 獨立知識庫統計與背景同步狀態（僅限管理員存取）"""
+    require_admin(request)
+    stats = support_store.get_support_store().get_sync_status()
+    return {
+        "running": support_sync.is_sync_running(),
+        **stats,
+    }
+
+
+@app.post("/api/admin/support-sync/trigger")
+def trigger_support_sync(req: SupportSyncTriggerRequest, request: Request) -> Dict[str, Any]:
+    """於背景非同步觸發 IBM Support 增量與斷點續傳同步（僅限管理員存取，併發重入回傳 409）"""
+    require_admin(request)
+    if support_sync.is_sync_running():
+        raise HTTPException(status_code=409, detail="IBM Support 同步作業已在背景執行中，請稍後再查。")
+
+    import threading
+
+    def _bg_worker() -> None:
+        try:
+            support_sync.run_support_sync(
+                trigger_source="web_admin",
+                force_full=req.force_full,
+                target_tcs=req.target_tcs,
+                include_one_hop_matrix=req.include_one_hop_matrix,
+            )
+        except Exception as err:
+            print(f"[Web Portal SupportSync 背景錯誤] {err}")
+
+    threading.Thread(target=_bg_worker, name="ibm-support-sync", daemon=True).start()
+    return {
+        "status": "accepted",
+        "message": "已於背景啟動 IBM Support 增量同步（支援斷點續傳與去重，不影響現有資料庫查詢）。",
+    }
 
 
 
