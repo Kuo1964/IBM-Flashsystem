@@ -551,8 +551,8 @@ def run_release_notes_sync(
                             counts["issues_added"] += istats["added"]
                             counts["issues_updated"] += istats["updated"]
                             counts["issues_skipped"] += istats["skipped"]
-                            active_store.upsert_checkpoint(cp_key, status="done", last_doc_id=did, run_id=run_id)
                             _maybe_flush(cp_key, 1, did, 1 + istats["added"] + istats["updated"])
+                            active_store.upsert_checkpoint(cp_key, status="done", last_doc_id=did, run_id=run_id)
                         except Exception as dhe_err:
                             counts["errors"] += 1
                             errors.append(f"track2 {rn_url}: {dhe_err}")
