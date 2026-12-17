@@ -114,15 +114,51 @@
       "tc": "SSEP5T",
       "family": "FlashSystem C300",
       "dc": "",
-      "support_home_url": "",
+      "support_home_url": "https://www.ibm.com/support/pages/node/7230002",
       "search_url": "https://www.ibm.com/support/pages/ibmsearch?tc=SSEP5T&sortby=desc"
     },
     {
       "tc": "SSGBLEL",
       "family": "FlashSystem C200",
       "dc": "",
-      "support_home_url": "",
+      "support_home_url": "https://www.ibm.com/support/pages/node/7230002",
       "search_url": "https://www.ibm.com/support/pages/ibmsearch?tc=SSGBLEL&sortby=desc"
     }
-  ]
+  ],
+  "release_notes_sources": {
+    "local_import_dir": "raw_data/release_notes",
+    "dhe_base_url": "https://public.dhe.ibm.com/storage/san/sanvc/release_notes/",
+    "known_dhe_streams": [
+      "920_releasenotes.html",
+      "913_releasenotes.html",
+      "912_releasenotes.html",
+      "911_releasenotes.html",
+      "910_releasenotes.html",
+      "873_releasenotes.html",
+      "872_releasenotes.html",
+      "871_releasenotes.html",
+      "870_releasenotes.html",
+      "860_releasenotes.html",
+      "850_releasenotes.html"
+    ],
+    "apar_search_queries": [
+      {
+        "key": "sv_apars",
+        "query": "APAR",
+        "filter": "(language:en AND (tscategory:STPVGU OR tscategory:STSLR9 OR tscategory:ST3FR7 OR tscategory:STHGUJ OR tscategory:SSJBYMI OR tscategory:SSKI3RM OR tscategory:SSTJB4 OR tscategory:SSEP5T OR tscategory:SSGBLEL))",
+        "max_pages": 10
+      },
+      {
+        "key": "sv_known_issues",
+        "query": "\"known issue\" OR \"fixed in\"",
+        "filter": "(language:en AND (tscategory:STPVGU OR tscategory:STSLR9 OR tscategory:ST3FR7 OR tscategory:STHGUJ))",
+        "max_pages": 15
+      }
+    ],
+    "ibm_docs_known_issues_urls": [
+      "https://www.ibm.com/docs/en/sanvolumecontroller/9.2.0?topic=overview-whats-new",
+      "https://www.ibm.com/docs/en/sanvolumecontroller/9.1.3?topic=overview-whats-new",
+      "https://www.ibm.com/docs/en/sanvolumecontroller/8.7.0?topic=overview-whats-new"
+    ]
+  }
 }

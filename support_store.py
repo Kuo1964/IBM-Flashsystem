@@ -31,8 +31,10 @@ DocType = Literal[
     "support_home",
     "release_notes",
     "compatibility_matrix",
+    "apar",
 ]
 UpsertStatus = Literal["added", "updated", "skipped"]
+IssueStatus = Literal["fixed", "open_known_issue", "restriction"]
 
 VALID_DOC_TYPES: Tuple[str, ...] = (
     "flash",
@@ -41,6 +43,7 @@ VALID_DOC_TYPES: Tuple[str, ...] = (
     "support_home",
     "release_notes",
     "compatibility_matrix",
+    "apar",
 )
 
 # 精準抽取 APAR / CVE / CMMVC 識別碼
@@ -109,6 +112,39 @@ class SupportDocument:
         self.apar_cve_ids = sorted(merged_ids)
         if not self.content_hash:
             self.content_hash = compute_content_hash(self.title, self.markdown_body)
+
+
+@dataclass
+class ReleaseNoteIssue:
+    """每一版本 Release Note / APAR 中「已修正」或「尚未修正」問題之結構化條目。"""
+
+    doc_id: str
+    release_stream: str
+    ptf_version: str
+    status: IssueStatus
+    summary: str
+    source_url: str
+    apar_id: str = ""
+    component: str = "General"
+    product_codes: List[str] = field(default_factory=list)
+    issue_uid: str = ""
+
+    def __post_init__(self) -> None:
+        self.doc_id = str(self.doc_id).strip()
+        self.release_stream = str(self.release_stream or "unknown").strip()
+        self.ptf_version = str(self.ptf_version or "stream_open").strip()
+        self.summary = re.sub(r"\s+", " ", str(self.summary or "")).strip()
+        self.source_url = str(self.source_url or "").strip()
+        self.apar_id = str(self.apar_id or "").strip().upper()
+        if not self.apar_id:
+            ids = extract_exact_ids(self.summary)
+            if ids:
+                self.apar_id = ids[0]
+        self.component = str(self.component or "General").strip()
+        self.product_codes = sorted({c.strip().upper() for c in self.product_codes if c and c.strip()})
+        if not self.issue_uid:
+            key_tail = self.apar_id or hashlib.sha1(self.summary.lower().encode("utf-8")).hexdigest()[:12]
+            self.issue_uid = f"{self.release_stream}::{self.ptf_version}::{self.status}::{key_tail}"
 
 
 def chunk_markdown_preserving_tables(
@@ -307,6 +343,34 @@ class SupportStore:
                     last_doc_id TEXT NOT NULL DEFAULT '',
                     updated_at TEXT NOT NULL,
                     error_message TEXT DEFAULT ''
+                );
+
+                CREATE TABLE IF NOT EXISTS release_note_issues (
+                    issue_uid TEXT PRIMARY KEY,
+                    doc_id TEXT NOT NULL,
+                    release_stream TEXT NOT NULL,
+                    ptf_version TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    apar_id TEXT NOT NULL DEFAULT '',
+                    component TEXT NOT NULL DEFAULT 'General',
+                    summary TEXT NOT NULL,
+                    product_codes TEXT NOT NULL DEFAULT '[]',
+                    source_url TEXT NOT NULL,
+                    synced_at TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_rn_stream_ver_status
+                    ON release_note_issues(release_stream, ptf_version, status);
+                CREATE INDEX IF NOT EXISTS idx_rn_apar
+                    ON release_note_issues(apar_id);
+
+                CREATE VIRTUAL TABLE IF NOT EXISTS release_note_issues_fts USING fts5(
+                    issue_uid UNINDEXED,
+                    ptf_version,
+                    status,
+                    apar_id,
+                    component,
+                    summary
                 );
                 """
             )
@@ -556,6 +620,224 @@ class SupportStore:
         with self._lock, self._connect() as conn:
             conn.execute("PRAGMA wal_checkpoint(PASSIVE);")
 
+    # ================= Release Note 結構化問題條目 API =================
+
+    def upsert_release_note_issues(
+        self,
+        issues: Sequence[ReleaseNoteIssue],
+    ) -> Dict[str, int]:
+        """
+        批量寫入或去重更新 Release Note / APAR 問題條目（含 FTS5 同步與依版本+狀態聚合向量切片）。
+        """
+        stats = {"added": 0, "updated": 0, "skipped": 0}
+        if not issues:
+            return stats
+
+        now_iso = _utc_now_iso()
+        changed_groups: Dict[Tuple[str, str, str], List[ReleaseNoteIssue]] = {}
+
+        with self._lock, self._connect() as conn:
+            for item in issues:
+                if not item.summary:
+                    continue
+                existing = conn.execute(
+                    "SELECT summary, product_codes, status, ptf_version FROM release_note_issues WHERE issue_uid = ?",
+                    (item.issue_uid,),
+                ).fetchone()
+                merged_codes = sorted(
+                    set(item.product_codes)
+                    | (set(json.loads(existing["product_codes"] or "[]")) if existing else set())
+                )
+                if (
+                    existing
+                    and existing["summary"] == item.summary
+                    and existing["status"] == item.status
+                    and existing["ptf_version"] == item.ptf_version
+                ):
+                    if merged_codes != sorted(json.loads(existing["product_codes"] or "[]")):
+                        conn.execute(
+                            "UPDATE release_note_issues SET product_codes = ? WHERE issue_uid = ?",
+                            (json.dumps(merged_codes, ensure_ascii=False), item.issue_uid),
+                        )
+                    stats["skipped"] += 1
+                    continue
+
+                op = "updated" if existing else "added"
+                stats[op] += 1
+                conn.execute(
+                    """
+                    INSERT INTO release_note_issues (
+                        issue_uid, doc_id, release_stream, ptf_version, status,
+                        apar_id, component, summary, product_codes, source_url, synced_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(issue_uid) DO UPDATE SET
+                        doc_id = excluded.doc_id,
+                        release_stream = excluded.release_stream,
+                        ptf_version = excluded.ptf_version,
+                        status = excluded.status,
+                        apar_id = excluded.apar_id,
+                        component = excluded.component,
+                        summary = excluded.summary,
+                        product_codes = excluded.product_codes,
+                        source_url = excluded.source_url,
+                        synced_at = excluded.synced_at
+                    """,
+                    (
+                        item.issue_uid,
+                        item.doc_id,
+                        item.release_stream,
+                        item.ptf_version,
+                        item.status,
+                        item.apar_id,
+                        item.component,
+                        item.summary,
+                        json.dumps(merged_codes, ensure_ascii=False),
+                        item.source_url,
+                        now_iso,
+                    ),
+                )
+                conn.execute("DELETE FROM release_note_issues_fts WHERE issue_uid = ?", (item.issue_uid,))
+                conn.execute(
+                    """
+                    INSERT INTO release_note_issues_fts (
+                        issue_uid, ptf_version, status, apar_id, component, summary
+                    ) VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        item.issue_uid,
+                        item.ptf_version,
+                        item.status,
+                        item.apar_id,
+                        item.component,
+                        item.summary,
+                    ),
+                )
+                changed_groups.setdefault((item.doc_id, item.ptf_version, item.status), []).append(item)
+
+        self._reindex_issue_groups_to_vector(changed_groups)
+        return stats
+
+    def _reindex_issue_groups_to_vector(
+        self,
+        groups: Dict[Tuple[str, str, str], List[ReleaseNoteIssue]],
+    ) -> None:
+        """依 (doc_id, ptf_version, status) 聚合問題摘要寫入獨立 ChromaDB，強化語意現象反查。"""
+        if not groups:
+            return
+        collection = self._get_vector_collection()
+        if collection is None:
+            return
+        ids: List[str] = []
+        documents: List[str] = []
+        metadatas: List[Dict[str, Any]] = []
+        for (doc_id, ptf_ver, status), items in groups.items():
+            status_label = "已修正問題 (Fixed)" if status == "fixed" else "尚未修正已知問題 (Known Issue)"
+            lines = [f"- [{it.apar_id or it.component}] {it.summary}" for it in items]
+            text = f"[Release Note {ptf_ver} - {status_label}]\n" + "\n".join(lines)
+            for idx, chunk in enumerate(chunk_markdown_preserving_tables(text, max_chars=1200, overlap_chars=100)):
+                cid = f"rnissue::{doc_id}::{ptf_ver}::{status}::c{idx}"
+                ids.append(cid)
+                documents.append(chunk)
+                metadatas.append(
+                    {
+                        "doc_id": doc_id,
+                        "doc_type": "release_notes",
+                        "title": f"Release Note {ptf_ver} ({status_label})",
+                        "url": items[0].source_url,
+                        "ptf_version": ptf_ver,
+                        "issue_status": status,
+                        "source": f"IBM Release Note {ptf_ver} ({status_label})",
+                        "type": "support_bulletin",
+                    }
+                )
+        if ids:
+            try:
+                collection.upsert(ids=ids, documents=documents, metadatas=metadatas)
+            except Exception as exc:
+                print(f"[SupportStore 警告] Release Note 問題向量聚合寫入失敗: {exc}")
+
+    def query_release_note_issues(
+        self,
+        version: Optional[str] = None,
+        status: Optional[str] = None,
+        apar_id: Optional[str] = None,
+        keyword: Optional[str] = None,
+        limit: int = 50,
+    ) -> List[Dict[str, Any]]:
+        """
+        精準查詢每一版本 Release Note 的「已修正問題」或「尚未修正已知問題」。
+        支援按版本號（精準如 9.1.3.4 或前綴如 9.1.3）、狀態（fixed / open_known_issue / restriction）、
+        APAR/CVE 編號與 FTS5 關鍵字組合過濾。
+        """
+        clauses: List[str] = []
+        params: List[Any] = []
+
+        if version and version.strip():
+            v = version.strip()
+            clauses.append("(r.ptf_version = ? OR r.ptf_version LIKE ? OR r.release_stream = ? OR r.release_stream LIKE ?)")
+            params.extend([v, f"{v}%", v, f"{v}%"])
+        if status and status.strip():
+            clauses.append("r.status = ?")
+            params.append(status.strip().lower())
+        if apar_id and apar_id.strip():
+            clauses.append("(UPPER(r.apar_id) = ? OR UPPER(r.summary) LIKE ?)")
+            aid = apar_id.strip().upper()
+            params.extend([aid, f"%{aid}%"])
+
+        fts_uids: Optional[List[str]] = None
+        if keyword and keyword.strip():
+            tokens = re.findall(r"[A-Za-z0-9_\-\.]{2,}|[\u4e00-\u9fff]{2,}", keyword.strip())
+            if tokens:
+                fts_expr = " OR ".join(f'"{t}"' for t in tokens[:8])
+                with self._lock, self._connect() as conn:
+                    try:
+                        rows = conn.execute(
+                            "SELECT issue_uid FROM release_note_issues_fts WHERE release_note_issues_fts MATCH ? LIMIT ?",
+                            (fts_expr, max(limit * 3, 100)),
+                        ).fetchall()
+                        fts_uids = [r["issue_uid"] for r in rows]
+                    except sqlite3.OperationalError:
+                        fts_uids = None
+
+        if fts_uids is not None:
+            if not fts_uids:
+                return []
+            placeholders = ",".join("?" for _ in fts_uids)
+            clauses.append(f"r.issue_uid IN ({placeholders})")
+            params.extend(fts_uids)
+
+        where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        sql = f"""
+            SELECT r.*
+            FROM release_note_issues r
+            {where_sql}
+            ORDER BY r.ptf_version DESC, r.status ASC, r.apar_id ASC
+            LIMIT ?
+        """
+        params.append(max(1, min(limit, 200)))
+
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(sql, tuple(params)).fetchall()
+
+        results: List[Dict[str, Any]] = []
+        for row in rows:
+            results.append(
+                {
+                    "issue_uid": row["issue_uid"],
+                    "doc_id": row["doc_id"],
+                    "release_stream": row["release_stream"],
+                    "ptf_version": row["ptf_version"],
+                    "status": row["status"],
+                    "apar_id": row["apar_id"],
+                    "component": row["component"],
+                    "summary": row["summary"],
+                    "product_codes": json.loads(row["product_codes"] or "[]"),
+                    "source_url": row["source_url"],
+                    "synced_at": row["synced_at"],
+                }
+            )
+        return results
+
     # ================= 同步紀錄 Sync Runs API =================
 
     def start_sync_run(self, trigger_source: str) -> str:
@@ -776,6 +1058,10 @@ class SupportStore:
             checkpoint_rows = conn.execute(
                 "SELECT status, COUNT(*) AS cnt FROM sync_checkpoints GROUP BY status"
             ).fetchall()
+            issue_total = conn.execute("SELECT COUNT(*) FROM release_note_issues").fetchone()[0]
+            issue_status_rows = conn.execute(
+                "SELECT status, COUNT(*) AS cnt FROM release_note_issues GROUP BY status"
+            ).fetchall()
 
         vector_count = 0
         collection = self._get_vector_collection()
@@ -789,6 +1075,8 @@ class SupportStore:
             "total_documents": total_docs,
             "vector_chunks": vector_count,
             "by_doc_type": {r["doc_type"]: r["cnt"] for r in type_rows},
+            "release_note_issues_count": issue_total,
+            "by_issue_status": {r["status"]: r["cnt"] for r in issue_status_rows},
             "checkpoints": {r["status"]: r["cnt"] for r in checkpoint_rows},
             "sqlite_path": str(self.sqlite_path),
             "vector_db_dir": str(self.vector_db_dir),

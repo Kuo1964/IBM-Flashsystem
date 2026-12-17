@@ -521,8 +521,10 @@ class RAGEngine:
 
         # 3.1 並聯檢索獨立輕量 IBM Support 知識庫（零影響主庫效能）
         support_chunks: List[Dict[str, Any]] = []
+        rn_issue_block = ""
         try:
-            raw_support = support_store.get_support_store().search_support(
+            sup_store = support_store.get_support_store()
+            raw_support = sup_store.search_support(
                 search_query,
                 top_k=6 if support_relevance == "high" else 2,
             )
@@ -530,6 +532,24 @@ class RAGEngine:
                 support_chunks = raw_support
             else:
                 support_chunks = [c for c in raw_support if float(c.get("similarity_score", 0.0)) >= 0.78]
+
+            # 若提問包含具體微碼版本號且涉及修正/已知問題/Release Note，附加結構化已修正與未修正清單
+            ver_match = re.search(r"\b([89]\.\d+\.\d+(?:\.\d+)?)\b", q_raw)
+            if ver_match and support_relevance == "high":
+                target_ver = ver_match.group(1)
+                fixed_hits = sup_store.query_release_note_issues(version=target_ver, status="fixed", limit=12)
+                open_hits = sup_store.query_release_note_issues(version=target_ver, status="open_known_issue", limit=8)
+                if fixed_hits or open_hits:
+                    lines = [f"【IBM Storage Virtualize {target_ver} Release Notes / APAR 結構化問題對照】"]
+                    if fixed_hits:
+                        lines.append(f"• 已修正問題 (Fixed, 顯示前 {len(fixed_hits)} 筆):")
+                        for it in fixed_hits:
+                            lines.append(f"  - [{it['ptf_version']} | {it['apar_id'] or it['component']}] {it['summary'][:240]} | URL: {it['source_url']}")
+                    if open_hits:
+                        lines.append(f"• 尚未修正已知問題 (Open Known Issues, 顯示前 {len(open_hits)} 筆):")
+                        for it in open_hits:
+                            lines.append(f"  - [{it['ptf_version']} | {it['apar_id'] or it['component']}] {it['summary'][:240]} | URL: {it['source_url']}")
+                    rn_issue_block = "\n".join(lines) + "\n\n"
         except Exception as sup_err:
             print(f"[SupportStore 警告] Support 庫並聯檢索略過: {sup_err}")
 
@@ -566,7 +586,7 @@ class RAGEngine:
             })
 
         # 3. 構建純淨技術上下文
-        context_str = ""
+        context_str = rn_issue_block
         if support_chunks:
             sup_header = (
                 "【IBM 原廠最新 Support 通告 / 已知問題 / 相容性佐證（高優先級）】"

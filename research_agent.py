@@ -245,6 +245,35 @@ def _build_gemini_tool_declarations() -> List[Dict[str, Any]]:
                         },
                         "required": ["query_or_id"]
                     }
+                },
+                {
+                    "name": "query_release_note_issues",
+                    "description": (
+                        "精準查詢結構化的 Storage Virtualize 各版本 Release Notes 與 APAR 問題表，"
+                        "可明確區分每一版本「已修正問題 (fixed)」與「尚未修正已知問題 (open_known_issue) / 限制條款 (restriction)」。"
+                        "當使用者詢問某版本修了什麼、還有哪些未修正問題、或特定 APAR 在哪一版修正時應優先調用。"
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "version": {
+                                "type": "STRING",
+                                "description": "選填。精準 PTF 版本（如 '9.1.3.4'）或主版本流（如 '9.1.3'、'8.7.0'）。"
+                            },
+                            "status": {
+                                "type": "STRING",
+                                "description": "選填。過濾狀態：'fixed'（已修正）、'open_known_issue'（尚未修正）或 'restriction'（限制條款）。"
+                            },
+                            "apar_id": {
+                                "type": "STRING",
+                                "description": "選填。精準 APAR 或 CVE 編號（如 'HU02510'、'CVE-2026-12345'）。"
+                            },
+                            "keyword": {
+                                "type": "STRING",
+                                "description": "選填。現象或子系統關鍵字（如 'replication'、'reboot'、'compression'）。"
+                            }
+                        }
+                    }
                 }
             ]
         }
@@ -693,6 +722,51 @@ class ResearchAgent:
         self.collected_evidence.append(res[:3000])
         return res
 
+    def _tool_query_release_note_issues(self, args: Dict[str, Any]) -> str:
+        """實作工具 7：查詢結構化 Release Notes / APAR 問題表（精準區分已修正與尚未修正）。"""
+        version = args.get("version") or None
+        status = args.get("status") or None
+        apar_id = args.get("apar_id") or None
+        keyword = args.get("keyword") or None
+
+        store = support_store.get_support_store()
+        items = store.query_release_note_issues(
+            version=version,
+            status=status,
+            apar_id=apar_id,
+            keyword=keyword,
+            limit=30,
+        )
+        if not items:
+            return "本地 Release Note / APAR 結構化問題表查無符合條件之條目，可改用 `search_support_bulletins` 進一步檢索。"
+
+        fixed_lines: List[str] = []
+        open_lines: List[str] = []
+        for it in items:
+            self._record_source(
+                source_name=f"IBM Release Note / APAR ({it['ptf_version']})",
+                page=it["status"],
+                score=0.94,
+                item_type="support_bulletin",
+                url=it["source_url"],
+            )
+            tag = f"[{it['ptf_version']} | {it['apar_id'] or it['component']}]"
+            line = f"- {tag} {it['summary'][:320]} ({it['source_url']})"
+            if it["status"] == "fixed":
+                fixed_lines.append(line)
+            else:
+                open_lines.append(line)
+
+        sections: List[str] = []
+        if fixed_lines:
+            sections.append(f"### ✅ 已修正問題 (Fixed, 共 {len(fixed_lines)} 筆)\n" + "\n".join(fixed_lines[:20]))
+        if open_lines:
+            sections.append(f"### ⚠️ 尚未修正已知問題 / 限制 (Open Known Issues, 共 {len(open_lines)} 筆)\n" + "\n".join(open_lines[:15]))
+
+        res = "\n\n".join(sections)
+        self.collected_evidence.append(res[:3000])
+        return res
+
     def _dispatch_tool(self, tool_name: str, args: Dict[str, Any]) -> str:
         """統一分派工具呼叫，並內建防重複呼叫保護。"""
         try:
@@ -715,6 +789,7 @@ class ResearchAgent:
             "verify_cli_commands": self._tool_verify_cli_commands,
             "search_support_bulletins": self._tool_search_support_bulletins,
             "fetch_live_ibm_support": self._tool_fetch_live_ibm_support,
+            "query_release_note_issues": self._tool_query_release_note_issues,
         }
         handler = handlers.get(tool_name)
         if not handler:

@@ -7,6 +7,7 @@ import json
 import sys
 
 import config
+import fix_central_crawler
 import ingest
 import rag_core
 import support_store
@@ -39,6 +40,14 @@ def main() -> None:
     sync_parser.add_argument("--no-matrix", action="store_true", help="略過 1 跳白名單 Release Notes 與相容性矩陣")
     sync_parser.add_argument("--only-two-hop", action="store_true", help="僅執行第 2 跳白名單種子（如 node/690527）增量補抓")
     sync_parser.add_argument("--max-pages", type=int, default=None, help="每個產品代碼最多抓取搜尋頁數")
+
+    # 5. Fix Central / Release Notes 三軌結構化同步（每版已修正與未修正問題）
+    rn_parser = subparsers.add_parser("sync-release-notes", help="三軌同步 Release Notes 與 APAR（解析每版已修正與尚未修正問題）")
+    rn_parser.add_argument("--force", action="store_true", help="重設 Release Notes 斷點並強制重跑")
+    rn_parser.add_argument("--local-dir", type=str, default=None, help="指定本機下載之 Release Notes HTML 目錄（預設 raw_data/release_notes）")
+    rn_parser.add_argument("--no-track1", action="store_true", help="略過軌道一（公開 APAR 與既有庫回填）")
+    rn_parser.add_argument("--no-track2", action="store_true", help="略過軌道二（DHE 自動探測補抓）")
+    rn_parser.add_argument("--no-track3", action="store_true", help="略過軌道三（本機目錄匯入）")
 
     args = parser.parse_args()
 
@@ -79,6 +88,22 @@ def main() -> None:
             print(f"⚠️ {err}")
             sys.exit(1)
 
+    elif args.command == "sync-release-notes":
+        print("🔄 啟動 Release Notes / APAR 三軌結構化同步（區分已修正與尚未修正問題）...")
+        try:
+            summary = fix_central_crawler.run_release_notes_sync(
+                trigger_source="cli",
+                force_full=args.force,
+                local_dir=args.local_dir,
+                enable_track1_apar=not args.no_track1,
+                enable_track2_dhe=not args.no_track2,
+                enable_track3_local=not args.no_track3,
+            )
+            print(json.dumps(summary, ensure_ascii=False, indent=2))
+        except support_sync.SyncAlreadyRunningError as err:
+            print(f"⚠️ {err}")
+            sys.exit(1)
+
     elif args.command == "stats":
         manifest = {}
         if config.MANIFEST_FILE.exists():
@@ -97,6 +122,7 @@ def main() -> None:
         print(f"  - 總收錄通告/文件數: {sup_stats['total_documents']} 篇")
         print(f"  - 獨立向量切片數: {sup_stats['vector_chunks']} 筆")
         print(f"  - 分類分布: {sup_stats['by_doc_type']}")
+        print(f"  - Release Note / APAR 結構化問題數: {sup_stats.get('release_note_issues_count', 0)} 條 ({sup_stats.get('by_issue_status', {})})")
         print(f"  - 斷點狀態: {sup_stats['checkpoints']}")
         last_sync = sup_stats.get("last_sync")
         if last_sync:
