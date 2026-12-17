@@ -19,6 +19,7 @@ from typing import Any, Dict, Iterator, List, Optional, Sequence
 import config
 from support_crawler import (
     IBMSupportCrawler,
+    _VERSION_PATTERN,
     derive_doc_id,
     extract_whitelisted_links,
     is_within_scope,
@@ -113,6 +114,13 @@ def run_support_sync(
     with _acquire_sync_lock(active_lock):
         if force_full:
             active_store.reset_checkpoints()
+        else:
+            # 若上一輪同步所有檢查點皆已完成（無 in_progress / failed），則開啟新一輪週期性增量掃描，
+            # 避免每週排程因舊 checkpoint 全數為 done 而永久跳過新通告（既有文件仍靠 doc_id/modified_date 去重跳過）。
+            cp_summary = active_store.get_sync_status().get("checkpoints") or {}
+            has_unfinished = (cp_summary.get("in_progress", 0) + cp_summary.get("failed", 0)) > 0
+            if cp_summary and not has_unfinished:
+                active_store.reset_checkpoints()
 
         run_id = active_store.start_sync_run(trigger_source=trigger_source)
         counts = {"added": 0, "updated": 0, "skipped": 0, "errors": 0}
@@ -230,7 +238,10 @@ def run_support_sync(
                         for entry in entries:
                             did = entry["doc_id"]
                             mod_date = entry.get("modified_date", "")
-                            if not is_within_scope(mod_date, [], lookback_years=lookback_years, min_version=min_version):
+                            title_versions = _VERSION_PATTERN.findall(entry.get("title", ""))
+                            if not is_within_scope(
+                                mod_date, title_versions, lookback_years=lookback_years, min_version=min_version
+                            ):
                                 continue
                             in_scope_count += 1
                             last_doc_id = did

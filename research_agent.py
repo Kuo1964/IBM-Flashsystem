@@ -609,15 +609,11 @@ class ResearchAgent:
                     item_type="support_bulletin",
                     url=meta.get("url"),
                 )
-                aff = ", ".join(meta.get("affected_versions") or []) or "未限定"
-                fix = ", ".join(meta.get("fixed_versions") or []) or "請見原文"
-                ids_str = ", ".join(meta.get("apar_cve_ids") or [])
+                meta_line = support_store.format_support_metadata_line(meta)
                 snippet = str(item.get("content") or "")[:_MAX_SNIPPET_CHARS]
                 blocks.append(
                     f"### {meta.get('title', 'IBM Support 通告')} [{meta.get('doc_type', 'flash')}]\n"
-                    f"- **更新日期**: {meta.get('modified_date') or meta.get('published_date') or '未知'}\n"
-                    f"- **受影響版本**: {aff} | **修復版本**: {fix}\n"
-                    f"- **相關代碼**: {ids_str or '無'} | **官方連結**: {meta.get('url', '')}\n"
+                    f"- {meta_line}\n"
                     f"{snippet}"
                 )
 
@@ -631,7 +627,7 @@ class ResearchAgent:
         return res
 
     def _tool_fetch_live_ibm_support(self, args: Dict[str, Any]) -> str:
-        """實作工具 6：本地查無最新 APAR/CVE 時即時向 IBM Support 補查並寫回本地快取（每次對話限 1 次）。"""
+        """實作工具 6：本地查無最新 APAR/CVE 時即時向 IBM Support 補查並非同步寫回本地快取（每次對話限 1 次）。"""
         if not config.SUPPORT_LIVE_FETCH_ENABLED:
             return "目前系統設定為離線模式（SUPPORT_LIVE_FETCH_ENABLED=false），未執行即時外部補查。"
         if self._live_support_calls >= 1:
@@ -648,12 +644,28 @@ class ResearchAgent:
             return f"向 IBM Support 即時查詢 `{query_or_id}` 未取得結果或連線逾時，請誠實告知使用者並建議至 IBM Support 官網確認。"
 
         store = support_store.get_support_store()
+
+        def _persist_live_cache() -> None:
+            run_id = store.start_sync_run(trigger_source="live_cache")
+            counts = {"added": 0, "updated": 0, "skipped": 0}
+            try:
+                for d in docs:
+                    counts[store.upsert_document(d)] += 1
+                store.finish_sync_run(
+                    run_id=run_id,
+                    status="success",
+                    added_count=counts["added"],
+                    updated_count=counts["updated"],
+                    skipped_count=counts["skipped"],
+                )
+            except Exception as cache_err:
+                store.finish_sync_run(run_id=run_id, status="failed", error_message=str(cache_err)[:300])
+
+        import threading
+        threading.Thread(target=_persist_live_cache, name="ibm-support-live-cache", daemon=True).start()
+
         blocks: List[str] = []
         for doc in docs:
-            try:
-                store.upsert_document(doc)
-            except Exception as cache_err:
-                print(f"[ResearchAgent 警告] 即時補查結果寫入快取失敗: {cache_err}")
             self._record_source(
                 source_name=f"IBM Support ({doc.doc_type}): {doc.title}",
                 page=doc.modified_date or doc.published_date or "Live",
@@ -661,13 +673,19 @@ class ResearchAgent:
                 item_type="support_bulletin",
                 url=doc.url,
             )
-            aff = ", ".join(doc.affected_versions) or "未限定"
-            fix = ", ".join(doc.fixed_versions) or "請見原文"
+            meta_line = support_store.format_support_metadata_line(
+                {
+                    "modified_date": doc.modified_date,
+                    "published_date": doc.published_date,
+                    "affected_versions": doc.affected_versions,
+                    "fixed_versions": doc.fixed_versions,
+                    "apar_cve_ids": doc.apar_cve_ids,
+                    "url": doc.url,
+                }
+            )
             blocks.append(
                 f"### [即時補查] {doc.title}\n"
-                f"- **更新日期**: {doc.modified_date or doc.published_date or '最新'}\n"
-                f"- **受影響版本**: {aff} | **修復版本**: {fix}\n"
-                f"- **官方連結**: {doc.url}\n"
+                f"- {meta_line}\n"
                 f"{doc.markdown_body[:_MAX_SNIPPET_CHARS]}"
             )
 

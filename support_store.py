@@ -69,6 +69,17 @@ def extract_exact_ids(text: str) -> List[str]:
     return sorted(found)
 
 
+def format_support_metadata_line(meta: Dict[str, Any]) -> str:
+    """統一格式化 Support 通告之更新日期、受影響/修復版本、APAR/CVE 與官方 URL 摘要列。"""
+    updated = meta.get("modified_date") or meta.get("published_date") or "未知"
+    aff = ", ".join(meta.get("affected_versions") or []) or "未限定"
+    fix = ", ".join(meta.get("fixed_versions") or []) or "請見原文"
+    ids_str = ", ".join(meta.get("apar_cve_ids") or [])
+    id_tag = f" | 代碼: {ids_str}" if ids_str else ""
+    url = meta.get("url") or ""
+    return f"更新日: {updated} | 受影響版本: {aff} | 修復版本: {fix}{id_tag} | URL: {url}"
+
+
 @dataclass
 class SupportDocument:
     """IBM Support 技術文件領域模型。"""

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from typing import List
@@ -20,6 +21,7 @@ import research_agent
 import support_crawler
 import support_store
 import support_sync
+import vector_store
 import web_app
 from scripts import bob_installer
 
@@ -213,6 +215,34 @@ class TestIBMSupportKB(unittest.TestCase):
             self.assertFalse(any("page=1" in u for u in fetched_urls))
             self.assertTrue(any("page=2" in u for u in fetched_urls))
 
+            # 第三次執行（上一輪全數 done，模擬下週排程）：應開啟新週期抓到新通告 1003，且跳過舊通告 1001/1002
+            def next_week_fetcher(url: str) -> str:
+                if "support-information-san-volume-controller" in url:
+                    return "<html><body><main><h1>SVC Support Home</h1><p>2026-10-01 Recommended 8.7.0.3</p></main></body></html>"
+                if "page=1" in url:
+                    return (
+                        '<html><body>'
+                        '<div>2026-10-18 <a href="/support/pages/node/1003">Flash Three HU01003</a></div>'
+                        '<div>2026-10-10 <a href="/support/pages/node/1001">Flash One HU01001</a></div>'
+                        '</body></html>'
+                    )
+                if "/node/1003" in url:
+                    return "<html><body><main><h1>Flash Three HU01003</h1><p>2026-10-18 Fixed in 8.7.0.4</p></main></body></html>"
+                return "<html><body><main></main></body></html>"
+
+            crawler_next = support_crawler.IBMSupportCrawler(delay_range=(0.0, 0.0), http_fetcher=next_week_fetcher)
+            res3 = support_sync.run_support_sync(
+                trigger_source="launchd",
+                include_one_hop_matrix=False,
+                store=store,
+                crawler=crawler_next,
+                sources_file=sources_path,
+                lock_file=lock_file,
+            )
+            self.assertEqual(res3["status"], "success")
+            self.assertIsNotNone(store.get_document_meta("ibm-node-1003"))
+            self.assertGreaterEqual(res3["counts"]["added"], 1)
+
             with support_sync._acquire_sync_lock(lock_file):
                 self.assertTrue(support_sync.is_sync_running(lock_file))
                 with self.assertRaises(support_sync.SyncAlreadyRunningError):
@@ -264,11 +294,49 @@ class TestIBMSupportKB(unittest.TestCase):
                 out1 = agent._dispatch_tool("fetch_live_ibm_support", {"query_or_id": "CVE-2026-54321"})
                 self.assertIn("CVE-2026-54321", out1)
                 self.assertEqual(mock_live.call_count, 1)
+                # 等待非同步快取執行緒寫入完成，驗證文件與 live_cache 執行紀錄皆落盤
+                for _ in range(20):
+                    if store.get_document_meta("ibm-node-9999") is not None:
+                        break
+                    time.sleep(0.05)
                 self.assertIsNotNone(store.get_document_meta("ibm-node-9999"))
+                runs = store.get_sync_status()["recent_runs"]
+                self.assertTrue(any(r["trigger_source"] == "live_cache" for r in runs))
 
                 out2 = agent._dispatch_tool("fetch_live_ibm_support", {"query_or_id": "CVE-2026-99999"})
                 self.assertIn("上限", out2)
                 self.assertEqual(mock_live.call_count, 1)
+
+            # 驗證即時補查遇連線錯誤時安全降級回傳空陣列
+            def broken_fetcher(url: str) -> str:
+                raise RuntimeError("network timeout")
+
+            broken_crawler = support_crawler.IBMSupportCrawler(delay_range=(0.0, 0.0), http_fetcher=broken_fetcher)
+            self.assertEqual(
+                support_crawler.live_search_ibm_support("CVE-2026-00000", timeout_seconds=1.0, crawler=broken_crawler),
+                [],
+            )
+
+            # 驗證主庫為空但 Support 庫命中 CVE 時，不誤觸零上下文熔斷
+            with (
+                patch.object(vector_store, "query_kb", return_value=[]),
+                patch.object(support_store, "get_support_store", return_value=store),
+                patch.object(rag_core.RAGEngine, "_expand_query_terms_with_llm", return_value=[]),
+                patch.object(
+                    rag_core.RAGEngine,
+                    "_call_gemini_api",
+                    return_value=(
+                        "依據 IBM Security Bulletin，漏洞 CVE-2026-54321 影響 Storage Virtualize 9.1.0.0，"
+                        "官方已於微碼版本 9.1.0.3 修復，請儘速規劃線上微碼升級並確認叢集健康狀態。"
+                    ),
+                ),
+                patch.object(config, "LLM_PROVIDER", "gemini"),
+                patch.object(config, "GEMINI_API_KEY", "test-key"),
+            ):
+                rag_res = rag_core.RAGEngine.process_query("請問 CVE-2026-54321 如何處理？")
+                self.assertNotEqual(rag_res.get("provider"), "安全熔斷保護層 (Zero-Context Guardrail)")
+                self.assertIn("9.1.0.3", rag_res.get("answer", ""))
+                self.assertTrue(any(s.get("type") == "support_bulletin" for s in rag_res.get("sources", [])))
 
     def test_web_admin_support_sync_api_guards(self) -> None:
         """驗證 Web Portal 管理端 Support Sync API 權限保護與併發 409 防護。"""
@@ -276,6 +344,11 @@ class TestIBMSupportKB(unittest.TestCase):
         # 未登入存取應回傳 401
         r_unauth = client.get("/api/admin/support-sync/status")
         self.assertEqual(r_unauth.status_code, 401)
+
+        # 非管理員身分存取應回傳 403
+        with patch.object(web_app, "verify_auth_token", return_value={"username": "bob", "role": "user"}):
+            r_forbidden = client.get("/api/admin/support-sync/status")
+            self.assertEqual(r_forbidden.status_code, 403)
 
         with tempfile.TemporaryDirectory() as tmp:
             store = _make_store(Path(tmp))

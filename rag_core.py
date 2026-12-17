@@ -576,13 +576,9 @@ class RAGEngine:
             context_str += f"{sup_header}\n"
             for idx, item in enumerate(support_chunks, 1):
                 meta = item.get("metadata", {})
-                aff = ", ".join(meta.get("affected_versions") or []) or "未限定"
-                fix = ", ".join(meta.get("fixed_versions") or []) or "請見原廠通告"
-                ids_str = ", ".join(meta.get("apar_cve_ids") or [])
-                id_tag = f" | 代碼: {ids_str}" if ids_str else ""
+                meta_line = support_store.format_support_metadata_line(meta)
                 context_str += (
-                    f"[S{idx}] {meta.get('source', 'IBM Support')} | 更新日: {meta.get('modified_date') or meta.get('published_date') or '未知'}"
-                    f" | 受影響版本: {aff} | 修復版本: {fix}{id_tag} | URL: {meta.get('url', '')}\n"
+                    f"[S{idx}] {meta.get('source', 'IBM Support')} | {meta_line}\n"
                     f"{item['content']}\n\n"
                 )
 
@@ -733,7 +729,7 @@ class RAGEngine:
 
         # Level 3: 保底層（確定性專家合成）
         if not answer_text or len(answer_text) < 50:
-            answer_text = cls._synthesize_expert_fallback(q_raw, retrieved_chunks)
+            answer_text = cls._synthesize_expert_fallback(q_raw, combined_chunks)
             used_provider = "確定性專家合成引擎 (Deterministic Fallback)"
 
         # 5. 標準化 Markdown 圖片路徑為 Web 路由 /api/images/...

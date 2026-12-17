@@ -483,19 +483,24 @@ def live_search_ibm_support(
 ) -> List[SupportDocument]:
     """
     供 ResearchAgent 在本地查無最新 APAR / CVE 時即時補查 IBM Support。
-    嚴格遵守單次超時上限，失敗時安全回傳空清單而不中斷專家回答。
+    以總截止時間（deadline）嚴格控制整體耗時在 timeout_seconds 內，失敗或超時安全回傳已得結果而不中斷回答。
     """
     q = (query or "").strip()
     if not q:
         return []
 
-    active_crawler = crawler or IBMSupportCrawler(delay_range=(0.2, 0.4), timeout_seconds=timeout_seconds)
+    deadline = time.monotonic() + max(0.5, timeout_seconds)
+    active_crawler = crawler or IBMSupportCrawler(delay_range=(0.1, 0.2), timeout_seconds=timeout_seconds)
     encoded_q = httpx.QueryParams({"q": q, "sortby": "desc"})
     search_url = f"https://www.ibm.com/support/pages/ibmsearch?{encoded_q}"
     docs: List[SupportDocument] = []
     try:
         entries = active_crawler.fetch_ibmsearch_page_entries(search_url, page_num=1)[:max_results]
         for entry in entries:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.3:
+                break
+            active_crawler.timeout_seconds = max(1.0, remaining)
             try:
                 doc = active_crawler.fetch_document(
                     url=entry["url"],
