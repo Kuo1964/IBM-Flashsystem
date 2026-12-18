@@ -1663,9 +1663,23 @@
                             thinkingText.innerText = data.text;
                         } else if (event === 'citations') {
                             if (data.sources && data.sources.length > 0) {
+                                const escapeHtml = (str) => String(str || '')
+                                    .replace(/&/g, '&amp;')
+                                    .replace(/</g, '&lt;')
+                                    .replace(/>/g, '&gt;')
+                                    .replace(/"/g, '&quot;');
                                 let citHtml = '<div style="font-size: 0.75rem; color: #94a3b8; font-weight: 600; margin-bottom: 0.4rem;">📚 引用權威官方來源：</div><div style="display: flex; flex-wrap: wrap; gap: 0.4rem;">';
-                                data.sources.slice(0, 5).forEach(s => {
-                                    citHtml += `<span style="background: rgba(0,242,254,0.1); border: 1px solid rgba(0,242,254,0.25); color: #00f2fe; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.7rem;">${s.source} (第 ${s.page} 頁)</span>`;
+                                data.sources.slice(0, 8).forEach(s => {
+                                    const safeSource = escapeHtml(s.source);
+                                    const safePage = escapeHtml(s.page);
+                                    const rawUrl = String(s.url || '').trim();
+                                    const isSafeHttpUrl = /^https?:\/\//i.test(rawUrl);
+                                    if (s.type === 'support_bulletin' && isSafeHttpUrl) {
+                                        const tagText = safePage ? `${safeSource} (${safePage})` : safeSource;
+                                        citHtml += `<a href="${escapeHtml(rawUrl)}" target="_blank" rel="noopener noreferrer" style="background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.35); color: #38bdf8; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.7rem; text-decoration: none;">🔗 ${tagText}</a>`;
+                                    } else {
+                                        citHtml += `<span style="background: rgba(0,242,254,0.1); border: 1px solid rgba(0,242,254,0.25); color: #00f2fe; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.7rem;">${safeSource} (第 ${safePage} 頁)</span>`;
+                                    }
                                 });
                                 citHtml += '</div>';
                                 citationsDiv.innerHTML = citHtml;

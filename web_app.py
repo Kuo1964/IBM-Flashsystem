@@ -448,7 +448,7 @@ async def query_knowledge_base_stream(req: QueryRequest, request: Request):
             yield f"event: thinking\ndata: {json.dumps({'stage': 'intent', 'text': '🧠 正在分析提問意圖與術語擴展...'}, ensure_ascii=False)}\n\n"
             await asyncio.sleep(0.15)
             
-            yield f"event: thinking\ndata: {json.dumps({'stage': 'retrieval', 'text': '📚 正在檢索 ChromaDB 官方知識庫 (782k chunks) 與原廠 Redbooks...'}, ensure_ascii=False)}\n\n"
+            yield f"event: thinking\ndata: {json.dumps({'stage': 'retrieval', 'text': '📚 正在雙軌檢索官方手冊主庫與 IBM Support 通告 / 版本問題庫...'}, ensure_ascii=False)}\n\n"
             await asyncio.sleep(0.2)
             
             yield f"event: thinking\ndata: {json.dumps({'stage': 'grounding', 'text': '🛡️ 正在啟動自主研究代理與 CLI 語法審計...'}, ensure_ascii=False)}\n\n"
