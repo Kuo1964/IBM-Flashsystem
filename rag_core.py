@@ -478,15 +478,19 @@ class RAGEngine:
             return "high"
         q_lower = (query_text or "").lower()
         high_signals = (
-            "cmmvc", "apar", "cve-", "flash", "bulletin", "alert", "known issue",
-            "已知問題", "通告", "漏洞", "修復", "workaround", "臨時處置",
-            "upgrade", "升級", "code level", "推薦版本", "recommended", "ptf",
+            "cmmvc", "apar", "svapar", "cve-", "flash", "bulletin", "alert", "known issue",
+            "已知問題", "已知问题", "通告", "漏洞", "修復", "修复", "修正", "workaround", "臨時處置", "临时处置",
+            "upgrade", "升級", "升级", "code level", "推薦版本", "推荐版本", "recommended", "ptf",
             "release note", "compatibility", "interoperability", "support matrix",
-            "相容", "兼容", "生命週期", "eos", "end of support", "reboot", "當機", "故障", "報錯", "錯誤碼",
+            "相容", "兼容", "生命週期", "生命周期", "eos", "end of support",
+            "reboot", "warmstart", "當機", "宕机", "故障", "報錯", "报错", "錯誤碼", "错误码",
+            "很慢", "變慢", "变慢", "緩慢", "缓慢", "慢", "卡頓", "卡顿", "卡住", "延遲", "延迟",
+            "逾時", "超时", "失敗", "失败", "無法", "无法", "異常", "异常", "原因", "為什麼", "为什么", "為何", "为何",
+            "gui", "slow", "long time", "hang", "timeout", "stuck", "delay", "fail", "bug", "issue",
         )
         if any(sig in q_lower for sig in high_signals):
             return "high"
-        if re.search(r"\b(?:hu|ij|dt)\d{4,7}\b", q_lower):
+        if re.search(r"\b(?:svapar-\d{4,8}|(?:hu|ij|dt)\d{4,7})\b", q_lower):
             return "high"
         return "low"
 
@@ -527,6 +531,7 @@ class RAGEngine:
             raw_support = sup_store.search_support(
                 search_query,
                 top_k=6 if support_relevance == "high" else 2,
+                expanded_terms=expanded_terms,
             )
             if support_relevance == "high":
                 support_chunks = raw_support

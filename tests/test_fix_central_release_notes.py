@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import fix_central_crawler
+import rag_core
 import research_agent
 import support_crawler
 import support_store
@@ -173,6 +174,72 @@ class TestFixCentralReleaseNotes(unittest.TestCase):
                 self.assertIn("HU02700", out)
                 self.assertIn("已修正問題", out)
                 self.assertIn("尚未修正已知問題", out)
+
+    def test_nested_svapar_table_and_chinese_gui_slow_recall(self) -> None:
+        """紅燈回歸測試：驗證巢狀詳情子表 SVAPAR-228894 解析、意圖分流與中英跨語系不截斷召回。"""
+        padding_intro = "<p>" + ("IBM Storage Virtualize release overview and license notice. " * 60) + "</p>"
+        nested_html = f"""
+        <html>
+          <body>
+            <main>
+              <h1>Release Note for systems built with IBM Storage Virtualize</h1>
+              {padding_intro}
+              <h2>3. Issues Resolved</h2>
+              <h3>3.2 APARs Resolved</h3>
+              <table>
+                <tr><th>APAR</th><th>Platform</th><th>Severity</th><th>Description</th><th>Fixed In</th></tr>
+                <tr>
+                  <td>SVAPAR-228894</td>
+                  <td>All</td>
+                  <td>Suggested</td>
+                  <td>
+                    The GUI may take a long time to display the list of partition, on systems with a large number of volumes.
+                    <table>
+                      <tr><th>Symptom</th><td>Configuration</td></tr>
+                      <tr><th>Environment</th><td>Systems using HA or replication with partitions</td></tr>
+                      <tr><th>Trigger</th><td>Navigating to the GUI partition view.</td></tr>
+                      <tr><th>Workaround</th><td>None</td></tr>
+                    </table>
+                  </td>
+                  <td>9.1.3.4</td>
+                </tr>
+              </table>
+            </main>
+          </body>
+        </html>
+        """
+        doc, issues = fix_central_crawler.parse_release_note_html(
+            html=nested_html,
+            source_url="https://public.dhe.ibm.com/storage/san/sanvc/release_notes/913_releasenotes.html",
+            product_codes=["STPVGU"],
+        )
+        by_apar = {it.apar_id: it for it in issues if it.apar_id}
+        self.assertIn("SVAPAR-228894", by_apar)
+        self.assertEqual(by_apar["SVAPAR-228894"].ptf_version, "9.1.3.4")
+        self.assertEqual(by_apar["SVAPAR-228894"].status, "fixed")
+
+        user_q = '那这个问题“GUI 显示 storage partitioning 的时间很慢。 ”的原因是什么？'
+        intent = rag_core.RAGEngine.classify_intent(user_q)
+        self.assertEqual(rag_core.RAGEngine._classify_support_relevance(user_q, intent), "high")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = support_store.SupportStore(
+                sqlite_path=Path(tmp) / "support_kb.sqlite3",
+                vector_db_dir=Path(tmp) / "support_vector_db",
+                enable_vector=False,
+            )
+            store.upsert_document(doc)
+            store.upsert_release_note_issues(issues)
+            hits = store.search_support(
+                user_q,
+                expanded_terms=["GUI", "storage partition", "slow", "take a long time"],
+                top_k=5,
+            )
+            self.assertTrue(hits)
+            self.assertTrue(
+                any("SVAPAR-228894" in h["content"] for h in hits),
+                f"預期召回結果包含 SVAPAR-228894，實際取得: {[h['content'][:120] for h in hits]}",
+            )
 
 
 if __name__ == "__main__":
