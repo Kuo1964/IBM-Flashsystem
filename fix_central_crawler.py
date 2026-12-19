@@ -199,8 +199,15 @@ def parse_release_note_html(
                 continue
             _add_issue(text, current_status, current_version)
         elif tag_name == "tr":
-            cells = [re.sub(r"\s+", " ", c.get_text(" ", strip=True)) for c in tag.find_all(["th", "td"])]
-            if not cells or tag.find("th"):
+            # 若此 <tr> 位於外層 <td> 內嵌詳情子表，略過避免重複（外層 <tr> 已包含完整詳情）
+            if tag.find_parent("td") is not None:
+                continue
+            direct_ths = tag.find_all("th", recursive=False)
+            direct_tds = tag.find_all("td", recursive=False)
+            if direct_ths and not direct_tds:
+                continue
+            cells = [re.sub(r"\s+", " ", c.get_text(" ", strip=True)) for c in (direct_tds or direct_ths)]
+            if not cells:
                 continue
             row_text = " | ".join(c for c in cells if c)
             # 若表格列自帶版本號（例如固定 4 碼 PTF 欄位），優先採用該列版本號
@@ -211,6 +218,90 @@ def parse_release_note_html(
             _add_issue(row_text, current_status, row_ver)
 
     return doc, issues
+
+
+def extract_svapar_rows_from_markdown(doc: SupportDocument) -> List[ReleaseNoteIssue]:
+    """
+    從已儲存於本地 support_documents 的 Release Notes / APAR 總表 Markdown 中，
+    精準抽出所有含 SVAPAR- / HU / IJ / DT / CVE 編號的表格資料列（含嵌套 Symptom/Environment/Trigger/Workaround）。
+    此函式可於純離線狀態秒級回填，無須重新爬網。
+    """
+    issues: List[ReleaseNoteIssue] = []
+    seen_uids: set[str] = set()
+    stream = infer_release_stream(doc.title, doc.url)
+    current_status: IssueStatus = "fixed"
+
+    for raw_line in (doc.markdown_body or "").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if line.startswith("#"):
+            sec = _classify_section_heading(line)
+            if sec is not None:
+                current_status = sec
+            continue
+        if not line.startswith("|"):
+            continue
+        ids = extract_exact_ids(line)
+        if not ids:
+            continue
+        # 清理 Markdown 表格管線與多餘空白，保留可讀文字
+        cells = [c.strip() for c in line.strip("|").split("|") if c.strip()]
+        cleaned = re.sub(r"\s+", " ", " | ".join(cells)).strip()
+        if len(cleaned) < 20:
+            continue
+        m_ver = _PTF_HEADER_PATTERN.search(cleaned)
+        ptf_ver = m_ver.group(1) if m_ver else ("stream_open" if current_status != "fixed" else stream)
+        resolved_stream = stream if stream != "unknown" else infer_release_stream(cleaned, doc.url, ptf_ver)
+        issue = ReleaseNoteIssue(
+            doc_id=doc.doc_id,
+            release_stream=resolved_stream,
+            ptf_version=ptf_ver,
+            status=current_status,
+            apar_id=ids[0],
+            component=infer_component(cleaned),
+            summary=cleaned[:1200],
+            product_codes=doc.product_codes,
+            source_url=doc.url,
+        )
+        if issue.issue_uid not in seen_uids:
+            seen_uids.add(issue.issue_uid)
+            issues.append(issue)
+    return issues
+
+
+def reparse_stored_release_notes_offline(store: Optional[SupportStore] = None) -> Dict[str, int]:
+    """純離線重新解析本地所有已入庫之 Release Notes 與 APAR 總表，補齊全部 SVAPAR/APAR 結構化條目。"""
+    active_store = store or get_support_store()
+    totals = {"docs_scanned": 0, "added": 0, "updated": 0, "skipped": 0}
+    with active_store._connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM support_documents WHERE doc_type IN ('release_notes', 'apar')"
+        ).fetchall()
+    for row in rows:
+        totals["docs_scanned"] += 1
+        sdoc = SupportDocument(
+            doc_id=row["doc_id"],
+            doc_type=row["doc_type"],
+            title=row["title"],
+            url=row["url"],
+            product_codes=json.loads(row["product_codes"] or "[]"),
+            affected_versions=json.loads(row["affected_versions"] or "[]"),
+            fixed_versions=json.loads(row["fixed_versions"] or "[]"),
+            apar_cve_ids=json.loads(row["apar_cve_ids"] or "[]"),
+            published_date=row["published_date"],
+            modified_date=row["modified_date"],
+            markdown_body=row["markdown_body"],
+            content_hash=row["content_hash"],
+        )
+        extracted = extract_svapar_rows_from_markdown(sdoc)
+        if extracted:
+            st = active_store.upsert_release_note_issues(extracted)
+            totals["added"] += st["added"]
+            totals["updated"] += st["updated"]
+            totals["skipped"] += st["skipped"]
+    active_store.flush_wal()
+    return totals
 
 
 def extract_issues_from_support_document(doc: SupportDocument) -> List[ReleaseNoteIssue]:

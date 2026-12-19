@@ -46,11 +46,56 @@ VALID_DOC_TYPES: Tuple[str, ...] = (
     "apar",
 )
 
-# 精準抽取 APAR / CVE / CMMVC 識別碼
+# 精準抽取 APAR / SVAPAR / CVE / CMMVC 識別碼
 _EXACT_ID_PATTERN = re.compile(
-    r"\b(?:CVE-\d{4}-\d{4,7}|HU\d{4,7}|IJ\d{4,7}|DT\d{4,7}|CMMVC\d{4}[EWI]?)\b",
+    r"\b(?:SVAPAR-\d{4,8}|CVE-\d{4}-\d{4,7}|HU\d{4,7}|IJ\d{4,7}|DT\d{4,7}|CMMVC\d{4}[EWI]?)\b",
     re.IGNORECASE,
 )
+
+
+def _extract_keyword_window(body: str, tokens: Sequence[str], window_chars: int = 1600) -> str:
+    """
+    針對大篇幅 Release Notes / APAR 總表，定位查詢關鍵字最密集的片段視窗（避免只截開頭前言）。
+    """
+    text = body or ""
+    if len(text) <= window_chars:
+        return text
+    clean_tokens = [t.lower() for t in tokens if len(t) >= 2]
+    if not clean_tokens:
+        return text[:window_chars] + "\n...(略)"
+
+    lower = text.lower()
+    best_pos = -1
+    best_hits = 0
+    # 掃描每個關鍵字出現位置，計算前後 500 字內的獨立關鍵字命中數
+    checked_positions: List[int] = []
+    for tok in clean_tokens[:12]:
+        start = 0
+        for _ in range(8):
+            pos = lower.find(tok, start)
+            if pos == -1:
+                break
+            checked_positions.append(pos)
+            start = pos + len(tok)
+
+    for pos in checked_positions:
+        win_lo = max(0, pos - 400)
+        win_hi = min(len(lower), pos + 600)
+        seg = lower[win_lo:win_hi]
+        hit_cnt = sum(1 for tok in clean_tokens if tok in seg)
+        if hit_cnt > best_hits:
+            best_hits = hit_cnt
+            best_pos = pos
+
+    if best_pos == -1:
+        return text[:window_chars] + "\n...(略)"
+
+    half = window_chars // 2
+    lo = max(0, best_pos - half)
+    hi = min(len(text), lo + window_chars)
+    prefix = "...(略)\n" if lo > 0 else ""
+    suffix = "\n...(略)" if hi < len(text) else ""
+    return f"{prefix}{text[lo:hi]}{suffix}"
 
 
 def _utc_now_iso() -> str:
@@ -936,37 +981,169 @@ class SupportStore:
             },
         }
 
+    def _issue_row_to_result(self, row: sqlite3.Row, score: float) -> Dict[str, Any]:
+        """將 release_note_issues 單筆結構化條目轉為統一檢索結果格式（永不截斷核心症狀與修復版本）。"""
+        product_codes = json.loads(row["product_codes"] or "[]")
+        status_zh = "已修正 (Fixed)" if row["status"] == "fixed" else "尚未修正已知問題 (Known Issue)"
+        apar_tag = f"{row['apar_id']} | " if row["apar_id"] else ""
+        ptf = row["ptf_version"] or row["release_stream"]
+        content = (
+            f"[{apar_tag}版本: {ptf} | 狀態: {status_zh} | 元件: {row['component']}]\n"
+            f"{row['summary']}"
+        )
+        return {
+            "content": content,
+            "similarity_score": round(min(1.0, max(0.0, score)), 4),
+            "metadata": {
+                "doc_id": row["doc_id"],
+                "doc_type": "release_notes",
+                "title": f"{row['apar_id'] or row['component']} ({ptf} {status_zh})",
+                "source": f"IBM Release Note ({ptf}): {row['apar_id'] or row['component']}",
+                "page": ptf,
+                "url": row["source_url"],
+                "type": "support_bulletin",
+                "product_codes": product_codes,
+                "affected_versions": [ptf] if row["status"] != "fixed" else [],
+                "fixed_versions": [ptf] if row["status"] == "fixed" else [],
+                "apar_cve_ids": [row["apar_id"]] if row["apar_id"] else [],
+                "published_date": row["synced_at"][:10],
+                "modified_date": row["synced_at"][:10],
+            },
+        }
+
     def search_support(
         self,
         query: str,
         product_codes: Optional[Sequence[str]] = None,
         doc_types: Optional[Sequence[str]] = None,
         top_k: int = 6,
+        expanded_terms: Optional[Sequence[str]] = None,
     ) -> List[Dict[str, Any]]:
         """
-        執行三軌混合檢索：
-        1. APAR / CVE / CMMVC 精準 ID 匹配
-        2. SQLite FTS5 關鍵字檢索
-        3. 獨立 ChromaDB 語意向量檢索
+        執行四軌混合檢索：
+        0. 結構化 release_note_issues_fts（單條 SVAPAR/APAR/Known Issue，永不被大檔截斷）
+        1. APAR / SVAPAR / CVE / CMMVC 精準 ID 匹配
+        2. SQLite FTS5 關鍵字檢索（搭配關鍵字命中視窗擷取，不截前 1600 字）
+        3. 獨立 ChromaDB 語意向量檢索（保留精準切片，支援跨語系 expanded_terms）
         合併去重並結合時效與通告類型加權排序。
         """
         q = (query or "").strip()
         if not q:
             return []
 
+        extra_terms = [str(t).strip() for t in (expanded_terms or []) if str(t).strip()]
+        # 針對常見中英現象詞做輕量雙語補強，確保中文提問可直接命中英文 Release Notes / APAR
+        q_lower = q.lower()
+        bilingual_hints: List[str] = []
+        hint_map = (
+            (("慢", "很慢", "變慢", "緩慢", "卡頓", "卡住", "延遲"), ["slow", "long time", "performance", "delay"]),
+            (("顯示", "显示", "清單", "列表", "畫面"), ["display", "list", "view", "gui"]),
+            (("分區", "分区", "partitioning"), ["partition", "partitions"]),
+            (("加密", "密碼"), ["encryption", "cipher"]),
+            (("重啟", "重启", "當機", "宕机", "重新啟動"), ["reboot", "warmstart", "restart", "crash"]),
+            (("複製", "复制", "複寫", "复写"), ["replication", "mirror", "partnership"]),
+            (("快照",), ["snapshot", "safeguarded"]),
+            (("升級", "升级"), ["upgrade", "code level"]),
+        )
+        for zh_keys, en_words in hint_map:
+            if any(k in q_lower for k in zh_keys):
+                bilingual_hints.extend(en_words)
+
+        combined_query = " ".join([q] + extra_terms + bilingual_hints).strip()
+        tokens = re.findall(r"SVAPAR-\d{4,8}|[A-Za-z0-9_\-\.]{2,}|[\u4e00-\u9fff]{2,}", combined_query, re.IGNORECASE)
+        en_tokens = [t for t in tokens if re.match(r"^[A-Za-z0-9_\-\.]+$", t) and len(t) >= 2]
+        # 去除常見虛詞避免稀釋命中視窗
+        stop_en = {"the", "and", "for", "with", "from", "that", "this", "are", "was", "not", "all", "can"}
+        meaningful_en = [t for t in en_tokens if t.lower() not in stop_en]
+        # 針對英文複數與 -ing 形式補上詞幹（如 partitioning -> partition）
+        stemmed_en: List[str] = []
+        for t in meaningful_en:
+            stemmed_en.append(t)
+            tl = t.lower()
+            if tl.endswith("ing") and len(tl) > 5:
+                stemmed_en.append(tl[:-3])
+            elif tl.endswith("s") and len(tl) > 4:
+                stemmed_en.append(tl[:-1])
+        dedup_tokens = list(dict.fromkeys(stemmed_en + [t for t in tokens if t not in meaningful_en]))
+
         filter_products = {c.strip().upper() for c in (product_codes or []) if c and c.strip()}
         filter_types = {t.strip().lower() for t in (doc_types or []) if t and t.strip()}
 
         candidates: Dict[str, Tuple[float, Optional[str]]] = {}
+        issue_results: List[Dict[str, Any]] = []
 
         def _register(doc_id: str, base_score: float, snippet: Optional[str] = None) -> None:
             prev = candidates.get(doc_id)
-            if prev is None or base_score > prev[0]:
-                candidates[doc_id] = (base_score, snippet or (prev[1] if prev else None))
+            if prev is None:
+                candidates[doc_id] = (base_score, snippet)
+            else:
+                # 優先保留非空切片，避免 FTS5 高分把 ChromaDB 的精準切片覆蓋成 None
+                kept_snippet = snippet if snippet is not None else prev[1]
+                candidates[doc_id] = (max(base_score, prev[0]), kept_snippet)
 
         with self._lock, self._connect() as conn:
-            # Track 1: APAR / CVE / CMMVC 精準命中
-            exact_ids = extract_exact_ids(q)
+            # Track 0: 結構化 release_note_issues 精準檢索（直取單條 SVAPAR / APAR / Known Issue）
+            if not filter_types or "release_notes" in filter_types or "apar" in filter_types:
+                exact_ids = extract_exact_ids(combined_query)
+                matched_issue_uids: Dict[str, float] = {}
+                for eid in exact_ids:
+                    for r in conn.execute(
+                        "SELECT issue_uid FROM release_note_issues WHERE UPPER(apar_id) = ? OR UPPER(summary) LIKE ?",
+                        (eid, f"%{eid}%"),
+                    ).fetchall():
+                        matched_issue_uids[r["issue_uid"]] = 0.99
+
+                fts_terms = [t for t in dedup_tokens if len(t) >= 2][:14]
+                if fts_terms:
+                    fts_expr = " OR ".join(f'"{t}"' for t in fts_terms)
+                    try:
+                        i_rows = conn.execute(
+                            """
+                            SELECT issue_uid, bm25(release_note_issues_fts) AS rank
+                            FROM release_note_issues_fts
+                            WHERE release_note_issues_fts MATCH ?
+                            ORDER BY rank
+                            LIMIT ?
+                            """,
+                            (fts_expr, top_k * 3),
+                        ).fetchall()
+                        for r in i_rows:
+                            uid = r["issue_uid"]
+                            rank_val = float(r["rank"] or 0.0)
+                            # bm25 越負代表同時命中越多查詢關鍵字
+                            sc = min(0.95, 0.70 + min(0.25, max(0.0, -rank_val) * 0.015))
+                            if uid not in matched_issue_uids or sc > matched_issue_uids[uid]:
+                                matched_issue_uids[uid] = sc
+                    except sqlite3.OperationalError:
+                        pass
+
+                if matched_issue_uids:
+                    ph = ",".join("?" for _ in matched_issue_uids)
+                    for irow in conn.execute(
+                        f"SELECT * FROM release_note_issues WHERE issue_uid IN ({ph})",
+                        tuple(matched_issue_uids.keys()),
+                    ).fetchall():
+                        if filter_products:
+                            row_prods = set(json.loads(irow["product_codes"] or "[]"))
+                            if row_prods and not (row_prods & filter_products):
+                                continue
+                        # 依獨立英文查詢詞覆蓋率與版本世代做二次精排，讓新版且高覆蓋之 SVAPAR 排最前
+                        sum_lower = (irow["summary"] or "").lower()
+                        coverage = sum(1 for t in set(stemmed_en) if t.lower() in sum_lower)
+                        boost = min(0.14, coverage * 0.03)
+                        if irow["apar_id"]:
+                            boost += 0.03
+                        ver_str = str(irow["ptf_version"] or irow["release_stream"] or "")
+                        if ver_str.startswith("9."):
+                            boost += 0.06
+                        elif ver_str.startswith("8.7"):
+                            boost += 0.04
+                        elif ver_str.startswith("8.6"):
+                            boost += 0.02
+                        issue_results.append(self._issue_row_to_result(irow, matched_issue_uids[irow["issue_uid"]] + boost))
+
+            # Track 1: APAR / SVAPAR / CVE / CMMVC 精準命中
+            exact_ids = extract_exact_ids(combined_query)
             for eid in exact_ids:
                 rows = conn.execute(
                     "SELECT doc_id FROM support_documents WHERE UPPER(apar_cve_ids) LIKE ? OR UPPER(title) LIKE ?",
@@ -976,9 +1153,9 @@ class SupportStore:
                     _register(r["doc_id"], 0.96)
 
             # Track 2: SQLite FTS5 檢索
-            tokens = re.findall(r"[A-Za-z0-9_\-\.]{2,}|[\u4e00-\u9fff]{2,}", q)
-            if tokens:
-                fts_expr = " OR ".join(f'"{tok}"' for tok in tokens[:10])
+            fts_tokens = dedup_tokens[:12]
+            if fts_tokens:
+                fts_expr = " OR ".join(f'"{tok}"' for tok in fts_tokens)
                 try:
                     fts_rows = conn.execute(
                         """
@@ -991,18 +1168,17 @@ class SupportStore:
                         (fts_expr, top_k * 3),
                     ).fetchall()
                     for r in fts_rows:
-                        # bm25 在 SQLite 中越負代表越相關
                         norm_score = min(0.88, 0.62 + 0.25 / (1.0 + max(0.0, float(r["rank"] or 0.0) + 5.0)))
                         _register(r["doc_id"], norm_score)
                 except sqlite3.OperationalError:
                     pass
 
-        # Track 3: 獨立 ChromaDB 向量檢索
+        # Track 3: 獨立 ChromaDB 向量檢索（以跨語系擴展查詢檢索精準切片）
         collection = self._get_vector_collection()
         if collection is not None:
             try:
                 if collection.count() > 0:
-                    vec_res = collection.query(query_texts=[q], n_results=min(top_k * 3, collection.count()))
+                    vec_res = collection.query(query_texts=[combined_query], n_results=min(top_k * 3, collection.count()))
                     metas = (vec_res.get("metadatas") or [[]])[0]
                     docs = (vec_res.get("documents") or [[]])[0]
                     dists = (vec_res.get("distances") or [[]])[0]
@@ -1015,29 +1191,29 @@ class SupportStore:
             except Exception as exc:
                 print(f"[SupportStore 警告] 向量檢索略過（改用 FTS5 結果）: {exc}")
 
-        if not candidates:
-            return []
+        results: List[Dict[str, Any]] = list(issue_results)
+        if candidates:
+            with self._lock, self._connect() as conn:
+                placeholders = ",".join("?" for _ in candidates)
+                rows = conn.execute(
+                    f"SELECT * FROM support_documents WHERE doc_id IN ({placeholders})",
+                    tuple(candidates.keys()),
+                ).fetchall()
 
-        results: List[Dict[str, Any]] = []
-        with self._lock, self._connect() as conn:
-            placeholders = ",".join("?" for _ in candidates)
-            rows = conn.execute(
-                f"SELECT * FROM support_documents WHERE doc_id IN ({placeholders})",
-                tuple(candidates.keys()),
-            ).fetchall()
-
-            for row in rows:
-                if filter_types and row["doc_type"].lower() not in filter_types:
-                    continue
-                row_products = set(json.loads(row["product_codes"] or "[]"))
-                if filter_products and not (row_products & filter_products):
-                    continue
-                base_score, snippet = candidates[row["doc_id"]]
-                boost = self._compute_recency_boost(
-                    row["modified_date"] or row["published_date"],
-                    row["doc_type"],
-                )
-                results.append(self._row_to_result(row, base_score + boost, snippet=snippet))
+                for row in rows:
+                    if filter_types and row["doc_type"].lower() not in filter_types:
+                        continue
+                    row_products = set(json.loads(row["product_codes"] or "[]"))
+                    if filter_products and not (row_products & filter_products):
+                        continue
+                    base_score, snippet = candidates[row["doc_id"]]
+                    if snippet is None:
+                        snippet = _extract_keyword_window(row["markdown_body"], dedup_tokens, window_chars=1600)
+                    boost = self._compute_recency_boost(
+                        row["modified_date"] or row["published_date"],
+                        row["doc_type"],
+                    )
+                    results.append(self._row_to_result(row, base_score + boost, snippet=snippet))
 
         results.sort(key=lambda item: item["similarity_score"], reverse=True)
         return results[:top_k]
