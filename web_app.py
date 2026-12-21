@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import httpx
 
+import community_store
 import config
 import vector_store
 import ingest
@@ -415,6 +416,7 @@ async def get_kb_statistics():
         "llm_model": config.LLM_MODEL,
         "vision_model": config.VISION_MODEL,
         "support_kb_stats": support_store.get_support_store().get_sync_status(),
+        "community_kb_stats": community_store.get_community_store().get_sync_status(),
     }
 
 

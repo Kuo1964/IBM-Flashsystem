@@ -19,6 +19,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+import community_crawler
 import fix_central_crawler
 import support_sync
 
@@ -50,6 +51,7 @@ def main() -> int:
     parser.add_argument("--tc", action="append", default=None, help="僅同步指定產品代碼")
     parser.add_argument("--no-matrix", action="store_true", help="略過 1 跳白名單 Release Notes 與相容性矩陣")
     parser.add_argument("--no-release-notes", action="store_true", help="略過三軌 Release Notes / APAR 結構化同步")
+    parser.add_argument("--no-community", action="store_true", help="略過獨立第三層 IBM Community 社群參考庫增量同步")
     parser.add_argument("--max-pages", type=int, default=None, help="每產品代碼最大搜尋頁數")
     args = parser.parse_args()
 
@@ -77,6 +79,13 @@ def main() -> int:
                 force_full=args.force,
             )
             logger.info("Release Notes / APAR 三軌同步完成: %s", json.dumps(rn_result, ensure_ascii=False))
+
+        if not args.no_community:
+            comm_result = community_crawler.run_community_sync(
+                trigger_source=args.trigger,
+                force_full=args.force,
+            )
+            logger.info("IBM Community 社群參考庫增量同步完成: %s", json.dumps(comm_result, ensure_ascii=False))
         return 0
     except support_sync.SyncAlreadyRunningError as err:
         logger.warning("略過本次排程：%s", err)

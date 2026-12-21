@@ -58,6 +58,16 @@ SUPPORT_LOOKBACK_YEARS = int(os.getenv("SUPPORT_LOOKBACK_YEARS", "3"))
 SUPPORT_MIN_VERSION = os.getenv("SUPPORT_MIN_VERSION", "8.4")
 SUPPORT_LIVE_FETCH_ENABLED = os.getenv("SUPPORT_LIVE_FETCH_ENABLED", "true").lower() == "true"
 
+# 第三層：獨立 IBM Community 社群 Q&A 參考庫（僅作非官方參考，與前兩層物理隔離）
+COMMUNITY_SQLITE_PATH = Path(
+    os.getenv("COMMUNITY_SQLITE_PATH", str(LOCAL_DATA_DIR / "community_qa.sqlite3"))
+).resolve()
+COMMUNITY_VECTOR_DB_DIR = Path(
+    os.getenv("COMMUNITY_VECTOR_DB_DIR", str(LOCAL_DATA_DIR / "community_vector_db"))
+).resolve()
+COMMUNITY_SYNC_LOCK_FILE = LOCAL_DATA_DIR / "community_sync.lock"
+COMMUNITY_QA_ENABLED = os.getenv("COMMUNITY_QA_ENABLED", "true").lower() == "true"
+
 for directory in [
     RAW_DATA_DIR,
     RAW_PDF_DIR,
@@ -65,6 +75,7 @@ for directory in [
     EXTRACTED_IMAGES_DIR,
     VECTOR_DB_DIR,
     SUPPORT_VECTOR_DB_DIR,
+    COMMUNITY_VECTOR_DB_DIR,
 ]:
     directory.mkdir(parents=True, exist_ok=True)
 
