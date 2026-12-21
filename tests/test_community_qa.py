@@ -19,13 +19,14 @@ import research_agent
 
 SAMPLE_THREAD_HTML = """
 <html>
-  <head><title>Windows Server 2025 Does Not Detect UNMAP Support on IBM FS5600 | IBM FlashSystem</title></head>
+  <head><title>Windows Server 2025 Does Not Detect UNMAP Support on IBM FS5600 with FCM5 and PBHA | IBM FlashSystem</title></head>
   <body>
     <main>
-      <h1>Windows Server 2025 Does Not Detect UNMAP Support on IBM FS5600 with FCM5 and PBHA</h1>
+      <h1>IBM FlashSystem</h1>
       <div class="col-md-12 MessageListContainer">
         <ul>
           <li id="msg-1" class="depth0">
+            <h2>Windows Server 2025 Does Not Detect UNMAP Support on IBM FS5600 with FCM5 and PBHA</h2>
             <div class="ByLine"><a href="/profile/1">KuoWei Wu</a> Posted 09/13/26 02:32 AM</div>
             <div class="MessageContent">We are running Windows Server 2025 with FS5600 FCM5 and PBHA, but UNMAP is not detected.</div>
           </li>

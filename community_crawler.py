@@ -115,11 +115,20 @@ def parse_discussion_thread_html(
     """
     soup = BeautifulSoup(html, "html.parser")
     title = ""
-    h1 = soup.find("h1")
-    if h1 and h1.get_text(strip=True):
-        title = h1.get_text(" ", strip=True)
-    elif soup.title and soup.title.string:
-        title = soup.title.string.split("|", 1)[0].strip()
+    # Higher Logic 頁面中 <h1> 往往是群組名稱（如 "IBM FlashSystem"），
+    # 真實討論串標題位於 <title> 左半邊或 .MessageListContainer 的第一個 <h2>。
+    if soup.title and soup.title.string:
+        cand = soup.title.string.split("|", 1)[0].strip()
+        if len(cand) >= 6:
+            title = cand
+    if not title:
+        h2 = soup.select_one(".MessageListContainer h2, main h2, h2")
+        if h2 and h2.get_text(strip=True):
+            title = h2.get_text(" ", strip=True)
+    if not title:
+        h1 = soup.find("h1")
+        if h1 and h1.get_text(strip=True):
+            title = h1.get_text(" ", strip=True)
 
     for noisy in soup(["script", "style", "noscript"]):
         noisy.decompose()
