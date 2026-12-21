@@ -82,6 +82,20 @@ def infer_doc_type(title: str, url: str, default_type: DocType = "flash") -> Doc
         return "release_notes"
     if "alert" in blob:
         return "alert"
+    if any(
+        k in blob
+        for k in (
+            "how to",
+            "troubleshoot",
+            "faq",
+            "configuration limits",
+            "support statement",
+            "mustgather",
+            "best practice",
+            "collect",
+        )
+    ):
+        return "technote"
     return default_type
 
 

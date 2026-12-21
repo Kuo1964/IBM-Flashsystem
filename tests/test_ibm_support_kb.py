@@ -475,6 +475,84 @@ class TestIBMSupportKB(unittest.TestCase):
             self.assertFalse(any("/node/5692850" in u for u in fetched))
             self.assertFalse(any("evil.example.com" in u for u in fetched))
 
+    def test_technote_expansion_filters_quickorder_and_dedups(self) -> None:
+        """驗證 --only-technotes 會過濾 fixcentral/quickorder、跳過已入庫文章並正確分類 technote。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            store = _make_store(tmp_path)
+            # 先預放一篇已入庫的 700001
+            store.upsert_document(
+                support_store.SupportDocument(
+                    doc_id="ibm-node-700001",
+                    doc_type="flash",
+                    title="Existing Flash",
+                    url="https://www.ibm.com/support/pages/node/700001",
+                    product_codes=["STPVGU"],
+                    modified_date="2026-11-01",
+                    markdown_body="Existing content.",
+                )
+            )
+
+            sources_path = tmp_path / "support_sources.json"
+            sources_path.write_text(
+                json.dumps(
+                    {
+                        "lookback_years": 3,
+                        "min_code_version": "8.4",
+                        "request_delay_seconds": [0.0, 0.0],
+                        "products": [],
+                        "technote_expansion": {
+                            "target_tcs": ["STHGUJ"],
+                            "max_pages_per_tc": 1,
+                            "only_node_pages": True,
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            fetched: List[str] = []
+
+            def fake_fetcher(url: str) -> str:
+                fetched.append(url)
+                if "ibmsearch" in url:
+                    return (
+                        "<html><body>"
+                        '<div>2026-12-01 <a href="https://www.ibm.com/support/fixcentral/quickorder?fixids=9.1.3">Fix Central Download</a></div>'
+                        '<div>2026-11-01 <a href="/support/pages/node/700001">Existing Flash</a></div>'
+                        '<div>2026-12-10 <a href="/support/pages/node/700002">How to collect MustGather logs for FlashSystem 5200</a></div>'
+                        "</body></html>"
+                    )
+                if "/node/700002" in url:
+                    return (
+                        "<html><body><main><h1>How to collect MustGather logs for FlashSystem 5200</h1>"
+                        "<p>2026-12-10 Use snap command or GUI support package for 9.1.3.</p></main></body></html>"
+                    )
+                return "<html><body><main></main></body></html>"
+
+            crawler = support_crawler.IBMSupportCrawler(delay_range=(0.0, 0.0), http_fetcher=fake_fetcher)
+            res = support_sync.run_support_sync(
+                trigger_source="test",
+                only_technotes=True,
+                store=store,
+                crawler=crawler,
+                sources_file=sources_path,
+                lock_file=tmp_path / "sync.lock",
+            )
+            self.assertEqual(res["status"], "success")
+            self.assertEqual(res["counts"]["added"], 1)
+            self.assertEqual(res["counts"]["skipped"], 1)
+            meta = store.get_document_meta("ibm-node-700002")
+            self.assertIsNotNone(meta)
+            assert meta is not None
+            self.assertEqual(meta["doc_type"], "technote")
+            self.assertFalse(any("quickorder" in u for u in fetched))
+            self.assertFalse(any("/node/700001" in u for u in fetched))
+            cp = store.get_checkpoint("technote_tc:STHGUJ")
+            self.assertIsNotNone(cp)
+            assert cp is not None
+            self.assertEqual(cp["status"], "done")
+
 
 if __name__ == "__main__":
     unittest.main()
