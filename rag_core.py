@@ -10,6 +10,7 @@ import asyncio
 from typing import List, Dict, Any, Callable, Optional
 import httpx
 
+import community_store
 import config
 import prompts
 import research_agent
@@ -558,9 +559,32 @@ class RAGEngine:
         except Exception as sup_err:
             print(f"[SupportStore 警告] Support 庫並聯檢索略過: {sup_err}")
 
+        # 3.2 第三層：獨立 IBM Community 社群參考庫（僅作非官方參考，嚴禁取代官方正式解答）
+        community_chunks: List[Dict[str, Any]] = []
+        if config.COMMUNITY_QA_ENABLED:
+            q_lower_comm = q_raw.lower()
+            is_practical_host_or_trouble = (
+                support_relevance == "high"
+                or any(
+                    k in q_lower_comm
+                    for k in ("windows", "vmware", "esxi", "linux", "aix", "unmap", "mpio", "fcm5", "fs5600", "pbha", "community", "社群")
+                )
+            )
+            if is_practical_host_or_trouble:
+                try:
+                    raw_comm = community_store.get_community_store().search_community(
+                        search_query,
+                        expanded_terms=expanded_terms,
+                        require_replies=True,
+                        top_k=2,
+                    )
+                    community_chunks = [c for c in raw_comm if float(c.get("similarity_score", 0.0)) >= 0.72]
+                except Exception as comm_err:
+                    print(f"[CommunityStore 警告] 社群參考庫檢索略過: {comm_err}")
+
         # 🛡️ 零上下文安全熔斷保護 (Zero-Context Circuit Breaker)
-        # 當主庫與 Support 庫皆未檢索到任何相關片段時，直接阻斷，嚴禁將空 Context 送入模型誘發幻覺
-        if not retrieved_chunks and not support_chunks:
+        # 當主庫、Support 庫與社群參考庫皆未檢索到任何相關片段時，直接阻斷
+        if not retrieved_chunks and not support_chunks and not community_chunks:
             duration = round(time.time() - start_time, 2)
             fallback_msg = "【官方技術資料庫檢索結果】：知識庫中未檢索到與您提問直接相關的 IBM 官方技術文檔。\n\n💡 **建議線上確認方式 (CLI)**：\n- 零件料號與節點 VPD 查詢：`lsnodevpd <node_id>` 或 `lsdrive <drive_id>`\n- 開機硬碟狀態查詢：`lsbootdrive`\n- 系統事件與錯誤查詢：`lseventlog`\n- 系統狀態檢視：`lssystem` 或 `sainfo lsservicestatus`"
             return {
@@ -574,7 +598,11 @@ class RAGEngine:
                 "cached": False
             }
 
-        combined_chunks = (support_chunks + retrieved_chunks) if support_relevance == "high" else (retrieved_chunks + support_chunks)
+        combined_chunks = (
+            (support_chunks + retrieved_chunks + community_chunks)
+            if support_relevance == "high"
+            else (retrieved_chunks + support_chunks + community_chunks)
+        )
 
         # 整理出處清單
         sources_list = []
@@ -621,6 +649,18 @@ class RAGEngine:
             elif item_type == "web" or url:
                 header += f" [官方線上網頁: {url}]"
             context_str += f"{header}\n{item['content']}\n\n"
+
+        if community_chunks:
+            context_str += (
+                "【💬 IBM Community 非官方社群討論參考（僅供末段補充參考，絕不可取代或覆寫官方手冊正式回答）】\n"
+            )
+            for idx, item in enumerate(community_chunks, 1):
+                meta = item.get("metadata", {})
+                context_str += (
+                    f"[C{idx}] {meta.get('source', 'IBM Community')} | 日期: {meta.get('posted_date') or '未知'}"
+                    f" | 回覆數: {meta.get('reply_count', 0)} | 最佳解答: {'是' if meta.get('has_best_answer') else '否'}"
+                    f" | URL: {meta.get('url', '')}\n{item['content']}\n\n"
+                )
 
         answer_text = ""
         used_provider = "none"

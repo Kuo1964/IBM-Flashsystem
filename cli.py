@@ -6,6 +6,8 @@ import argparse
 import json
 import sys
 
+import community_crawler
+import community_store
 import config
 import fix_central_crawler
 import ingest
@@ -49,6 +51,12 @@ def main() -> None:
     rn_parser.add_argument("--no-track1", action="store_true", help="略過軌道一（公開 APAR 與既有庫回填）")
     rn_parser.add_argument("--no-track2", action="store_true", help="略過軌道二（DHE 自動探測補抓）")
     rn_parser.add_argument("--no-track3", action="store_true", help="略過軌道三（本機目錄匯入）")
+
+    # 6. IBM Community 獨立第三層社群 Q&A 參考庫同步
+    comm_parser = subparsers.add_parser("sync-community", help="同步 IBM FlashSystem Community Q&A（含跨群組擴展）至獨立第三層參考資料庫")
+    comm_parser.add_argument("--force", action="store_true", help="重設斷點並強制全量重新掃描")
+    comm_parser.add_argument("--max-pages", type=int, default=None, help="限制最大抓取頁數（預設自動掃完主群組 71 頁與相關群組）")
+    comm_parser.add_argument("--no-cross-group", action="store_true", help="僅掃描 IBM FlashSystem 主群組，跳過跨群組擴展")
 
     args = parser.parse_args()
 
@@ -106,6 +114,20 @@ def main() -> None:
             print(f"⚠️ {err}")
             sys.exit(1)
 
+    elif args.command == "sync-community":
+        print("💬 啟動 IBM FlashSystem Community 獨立第三層社群參考庫同步（支援斷點續傳、跨群組擴展與去重）...")
+        try:
+            summary = community_crawler.run_community_sync(
+                trigger_source="cli",
+                force_full=args.force,
+                max_pages=args.max_pages,
+                include_cross_group=not args.no_cross_group,
+            )
+            print(json.dumps(summary, ensure_ascii=False, indent=2))
+        except support_sync.SyncAlreadyRunningError as err:
+            print(f"⚠️ {err}")
+            sys.exit(1)
+
     elif args.command == "stats":
         manifest = {}
         if config.MANIFEST_FILE.exists():
@@ -128,7 +150,18 @@ def main() -> None:
         print(f"  - 斷點狀態: {sup_stats['checkpoints']}")
         last_sync = sup_stats.get("last_sync")
         if last_sync:
-            print(f"  - 最近同步: {last_sync.get('started_at')} ({last_sync.get('status')})\n")
+            print(f"  - 最近同步: {last_sync.get('started_at')} ({last_sync.get('status')})")
+        else:
+            print("  - 最近同步: 尚未執行")
+
+        comm_stats = community_store.get_community_store().get_sync_status()
+        print("\n💬 IBM FlashSystem Community 獨立參考庫統計（非官方參考）:")
+        print(f"  - 總收錄討論串數: {comm_stats['total_threads']} 篇（具回覆: {comm_stats['threads_with_replies']} / 最佳解答: {comm_stats['threads_with_best_answer']}）")
+        print(f"  - 獨立向量切片數: {comm_stats['vector_chunks']} 筆")
+        print(f"  - 斷點狀態: {comm_stats['checkpoints']}")
+        c_last = comm_stats.get("last_sync")
+        if c_last:
+            print(f"  - 最近同步: {c_last.get('started_at')} ({c_last.get('status')})\n")
         else:
             print("  - 最近同步: 尚未執行\n")
     else:

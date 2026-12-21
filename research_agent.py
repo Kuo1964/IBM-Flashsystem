@@ -7,6 +7,7 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 import httpx
 import pymupdf as fitz
 
+import community_store
 import config
 import grounding_auditor
 import prompts
@@ -273,6 +274,24 @@ def _build_gemini_tool_declarations() -> List[Dict[str, Any]]:
                                 "description": "選填。現象或子系統關鍵字（如 'replication'、'reboot'、'compression'）。"
                             }
                         }
+                    }
+                },
+                {
+                    "name": "search_community_qa",
+                    "description": (
+                        "檢索獨立第三層的 IBM FlashSystem Community 非官方社群 Q&A 參考庫（僅作現場實務經驗參考，"
+                        "絕不可取代官方手冊或正式 Release Notes）。適合排查作業系統整合（如 Windows/VMware UNMAP）或邊緣現場案例。"
+                    ),
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "queries": {
+                                "type": "ARRAY",
+                                "items": {"type": "STRING"},
+                                "description": "1 至 2 個查詢關鍵字（例如 ['Windows Server 2025 UNMAP FS5600', 'PBHA pool']）。"
+                            }
+                        },
+                        "required": ["queries"]
                     }
                 }
             ]
@@ -767,6 +786,48 @@ class ResearchAgent:
         self.collected_evidence.append(res[:3000])
         return res
 
+    def _tool_search_community_qa(self, args: Dict[str, Any]) -> str:
+        """實作工具 8：檢索獨立第三層 IBM Community 非官方社群 Q&A 參考庫。"""
+        if not config.COMMUNITY_QA_ENABLED:
+            return "目前未啟用社群參考庫（COMMUNITY_QA_ENABLED=false）。"
+        raw_queries = args.get("queries") or []
+        if isinstance(raw_queries, str):
+            raw_queries = [raw_queries]
+        queries = [str(q).strip() for q in raw_queries if str(q).strip()][:2]
+        if not queries:
+            return "錯誤：請提供至少 1 個社群檢索關鍵字。"
+
+        store = community_store.get_community_store()
+        blocks: List[str] = []
+        seen: Set[str] = set()
+        for q in queries:
+            for item in store.search_community(q, require_replies=True, top_k=3):
+                meta = item.get("metadata") or {}
+                tid = str(meta.get("thread_id") or "")
+                if tid and tid in seen:
+                    continue
+                if tid:
+                    seen.add(tid)
+                self._record_source(
+                    source_name=meta.get("source", "IBM Community 參考"),
+                    page=meta.get("posted_date") or "Community",
+                    score=float(item.get("similarity_score", 0.78)),
+                    item_type="community_reference",
+                    url=meta.get("url"),
+                )
+                blocks.append(
+                    f"### [非官方社群參考] {meta.get('title', 'IBM Community Discussion')}\n"
+                    f"- **日期**: {meta.get('posted_date') or '未知'} | **回覆數**: {meta.get('reply_count', 0)}"
+                    f" | **最佳解答**: {'是' if meta.get('has_best_answer') else '否'} | **原文連結**: {meta.get('url', '')}\n"
+                    f"{str(item.get('content') or '')[:_MAX_SNIPPET_CHARS]}"
+                )
+
+        if not blocks:
+            return "獨立社群參考庫查無具回覆之相關討論串。"
+        res = "\n\n".join(blocks)
+        self.collected_evidence.append(res[:2500])
+        return res
+
     def _dispatch_tool(self, tool_name: str, args: Dict[str, Any]) -> str:
         """統一分派工具呼叫，並內建防重複呼叫保護。"""
         try:
@@ -790,6 +851,7 @@ class ResearchAgent:
             "search_support_bulletins": self._tool_search_support_bulletins,
             "fetch_live_ibm_support": self._tool_fetch_live_ibm_support,
             "query_release_note_issues": self._tool_query_release_note_issues,
+            "search_community_qa": self._tool_search_community_qa,
         }
         handler = handlers.get(tool_name)
         if not handler:
