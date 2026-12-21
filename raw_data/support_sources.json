@@ -170,5 +170,15 @@
       "https://www.ibm.com/docs/en/sanvolumecontroller/9.1.3?topic=overview-whats-new",
       "https://www.ibm.com/docs/en/sanvolumecontroller/8.7.0?topic=overview-whats-new"
     ]
+  },
+  "technote_expansion": {
+    "target_tcs": [
+      "STPVGU",
+      "STSLR9",
+      "ST3FR7",
+      "STHGUJ"
+    ],
+    "max_pages_per_tc": 25,
+    "only_node_pages": true
   }
 }

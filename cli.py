@@ -39,6 +39,7 @@ def main() -> None:
     sync_parser.add_argument("--tc", action="append", default=None, help="指定僅同步特定產品代碼（可重複指定，例如 --tc STPVGU）")
     sync_parser.add_argument("--no-matrix", action="store_true", help="略過 1 跳白名單 Release Notes 與相容性矩陣")
     sync_parser.add_argument("--only-two-hop", action="store_true", help="僅執行第 2 跳白名單種子（如 node/690527）增量補抓")
+    sync_parser.add_argument("--only-technotes", action="store_true", help="僅補抓 4 大主力家族全類別 TechNotes / Troubleshooting / FAQ（跳過 Fix Central 下載頁）")
     sync_parser.add_argument("--max-pages", type=int, default=None, help="每個產品代碼最多抓取搜尋頁數")
 
     # 5. Fix Central / Release Notes 三軌結構化同步（每版已修正與未修正問題）
@@ -81,6 +82,7 @@ def main() -> None:
                 target_tcs=args.tc,
                 include_one_hop_matrix=not args.no_matrix,
                 only_two_hop=args.only_two_hop,
+                only_technotes=args.only_technotes,
                 max_search_pages=args.max_pages,
             )
             print(json.dumps(summary, ensure_ascii=False, indent=2))

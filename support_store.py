@@ -32,6 +32,7 @@ DocType = Literal[
     "release_notes",
     "compatibility_matrix",
     "apar",
+    "technote",
 ]
 UpsertStatus = Literal["added", "updated", "skipped"]
 IssueStatus = Literal["fixed", "open_known_issue", "restriction"]
@@ -44,6 +45,7 @@ VALID_DOC_TYPES: Tuple[str, ...] = (
     "release_notes",
     "compatibility_matrix",
     "apar",
+    "technote",
 )
 
 # 精準抽取 APAR / SVAPAR / CVE / CMMVC 識別碼

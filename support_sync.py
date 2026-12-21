@@ -81,6 +81,8 @@ def run_support_sync(
     target_tcs: Optional[Sequence[str]] = None,
     include_one_hop_matrix: bool = True,
     only_two_hop: bool = False,
+    include_technotes: bool = True,
+    only_technotes: bool = False,
     max_search_pages: Optional[int] = None,
     commit_batch_size: int = 100,
     store: Optional[SupportStore] = None,
@@ -115,8 +117,8 @@ def run_support_sync(
 
     with _acquire_sync_lock(active_lock):
         if force_full:
-            active_store.reset_checkpoints()
-        elif not only_two_hop:
+            active_store.reset_checkpoints(prefix="technote_tc:" if only_technotes else None)
+        elif not only_two_hop and not only_technotes:
             # 若上一輪同步所有檢查點皆已完成（無 in_progress / failed），則開啟新一輪週期性增量掃描，
             # 避免每週排程因舊 checkpoint 全數為 done 而永久跳過新通告（既有文件仍靠 doc_id/modified_date 去重跳過）。
             cp_summary = active_store.get_sync_status().get("checkpoints") or {}
@@ -153,7 +155,7 @@ def run_support_sync(
         try:
             # 1. 依 Support Information 主頁去重分組（多個 tc 共用同一個家族主頁）
             home_groups: Dict[str, List[str]] = {}
-            if not only_two_hop:
+            if not only_two_hop and not only_technotes:
                 for prod in products:
                     home_url = str(prod.get("support_home_url", "")).strip()
                     tc = str(prod.get("tc", "")).strip().upper()
@@ -233,7 +235,7 @@ def run_support_sync(
 
             # 1.5 第 2 跳精準白名單種子頁（例如 node/690527 Upgrade Planning 延伸之版本政策與相容性矩陣）
             second_hop_seeds: List[Dict[str, Any]] = sources_cfg.get("second_hop_seeds", [])
-            if include_one_hop_matrix or only_two_hop:
+            if (include_one_hop_matrix or only_two_hop) and not only_technotes:
                 for seed in second_hop_seeds:
                     seed_url = str(seed.get("seed_url", "")).strip()
                     if not seed_url:
@@ -309,7 +311,7 @@ def run_support_sync(
                         )
 
             # 2. 逐產品代碼同步 Flashes / Alerts / Security Bulletins（支援分頁斷點續傳與跨 tc 去重）
-            for prod in ([] if only_two_hop else products):
+            for prod in ([] if (only_two_hop or only_technotes) else products):
                 tc = str(prod.get("tc", "")).strip().upper()
                 search_url = str(prod.get("search_url", "")).strip()
                 if not tc or not search_url:
@@ -409,6 +411,115 @@ def run_support_sync(
                         run_id=run_id,
                         error_message=str(tc_err)[:300],
                     )
+
+            # 3. 全類別 TechNotes / Troubleshooting / How-to / FAQ 增量補齊（不限 dc，僅收錄 /support/pages/node/）
+            if (include_technotes or only_technotes) and not only_two_hop:
+                tn_cfg = sources_cfg.get("technote_expansion") or {}
+                tn_tcs = [str(c).strip().upper() for c in (tn_cfg.get("target_tcs") or []) if str(c).strip()]
+                if target_tcs:
+                    wanted_tn = {c.strip().upper() for c in target_tcs if c and c.strip()}
+                    tn_tcs = [c for c in tn_tcs if c in wanted_tn]
+                tn_max_pages = int(max_search_pages or tn_cfg.get("max_pages_per_tc", 25))
+                only_node_pages = bool(tn_cfg.get("only_node_pages", True))
+
+                for tc in tn_tcs:
+                    tn_key = f"technote_tc:{tc}"
+                    cp = active_store.get_checkpoint(tn_key)
+                    start_page = 1
+                    if not force_full and cp:
+                        if cp.get("status") == "done":
+                            continue
+                        if cp.get("status") in ("in_progress", "failed") and int(cp.get("cursor_page") or 0) >= 1:
+                            start_page = int(cp["cursor_page"])
+
+                    search_url = f"https://www.ibm.com/support/pages/ibmsearch?tc={tc}&sortby=desc"
+                    active_store.upsert_checkpoint(tn_key, status="in_progress", cursor_page=start_page, run_id=run_id)
+                    current_page = start_page
+                    try:
+                        last_doc_id = ""
+                        for page_num in range(start_page, tn_max_pages + 1):
+                            current_page = page_num
+                            entries = active_crawler.fetch_ibmsearch_page_entries(search_url, page_num=page_num)
+                            if not entries:
+                                break
+
+                            in_scope_count = 0
+                            for entry in entries:
+                                entry_url = str(entry.get("url", "")).strip()
+                                # 過濾掉 Fix Central 軟體下載卡片頁，僅收錄技術文章 /support/pages/node/
+                                if only_node_pages and "/support/pages/node/" not in entry_url:
+                                    continue
+
+                                did = entry["doc_id"]
+                                mod_date = entry.get("modified_date", "")
+                                title_versions = _VERSION_PATTERN.findall(entry.get("title", ""))
+                                if not is_within_scope(
+                                    mod_date, title_versions, lookback_years=lookback_years, min_version=min_version
+                                ):
+                                    continue
+                                in_scope_count += 1
+                                last_doc_id = did
+
+                                existing_meta = active_store.get_document_meta(did)
+                                if (
+                                    not force_full
+                                    and existing_meta is not None
+                                    and (not mod_date or existing_meta.get("modified_date", "") >= mod_date)
+                                ):
+                                    active_store.merge_product_codes(did, [tc])
+                                    counts["skipped"] += 1
+                                    continue
+
+                                try:
+                                    doc = active_crawler.fetch_document(
+                                        url=entry_url,
+                                        product_codes=[tc],
+                                        default_type="technote",
+                                        published_date=mod_date,
+                                    )
+                                    if not is_within_scope(
+                                        doc.modified_date or doc.published_date,
+                                        doc.affected_versions + doc.fixed_versions,
+                                        lookback_years=lookback_years,
+                                        min_version=min_version,
+                                    ):
+                                        counts["skipped"] += 1
+                                        continue
+                                    res = active_store.upsert_document(doc)
+                                    _record_write_and_maybe_flush(res, tn_key, page_num, did)
+                                except Exception as doc_err:
+                                    counts["errors"] += 1
+                                    error_notes.append(f"technote {entry_url}: {doc_err}")
+
+                            current_page = page_num + 1
+                            active_store.upsert_checkpoint(
+                                tn_key,
+                                status="in_progress",
+                                cursor_page=current_page,
+                                last_doc_id=last_doc_id,
+                                run_id=run_id,
+                            )
+                            if in_scope_count == 0:
+                                break
+
+                        active_store.flush_wal()
+                        active_store.upsert_checkpoint(
+                            tn_key,
+                            status="done",
+                            cursor_page=tn_max_pages + 1,
+                            last_doc_id=last_doc_id,
+                            run_id=run_id,
+                        )
+                    except Exception as tn_err:
+                        counts["errors"] += 1
+                        error_notes.append(f"technote_tc {tc}: {tn_err}")
+                        active_store.upsert_checkpoint(
+                            tn_key,
+                            status="failed",
+                            cursor_page=current_page,
+                            run_id=run_id,
+                            error_message=str(tn_err)[:300],
+                        )
 
             final_status = "success" if counts["errors"] == 0 else "partial"
             active_store.finish_sync_run(
