@@ -312,7 +312,8 @@ class GroundingAuditor:
                 if re.match(r'^[a-z][a-z0-9]*$', sub_cmd):
                     invocations.append((sub_cmd, tokens[2:], raw_line.strip()))
             elif first in {"satask", "sainfo"} and len(tokens) > 1:
-                sub_cmd = f"{first} {tokens[1].strip('`\'\"()[],:;').lower()}"
+                second = tokens[1].strip("`'\"()[],:;").lower()
+                sub_cmd = f"{first} {second}"
                 invocations.append((sub_cmd, tokens[2:], raw_line.strip()))
             elif first.startswith(valid_cmd_prefixes) or first in self.known_hallucination_map or first in self.cli_whitelist:
                 if first not in non_cmd_words:

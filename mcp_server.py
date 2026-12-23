@@ -7,12 +7,40 @@ try:
     from mcp.server.fastmcp import FastMCP
 except ModuleNotFoundError:
     from mcp.server.mcpserver import MCPServer as FastMCP
+import json
+from typing import Any, Dict, List, Optional
+
 import vector_store
 import ingest
 import config
 
 # 初始化 MCP 伺服器
 mcp = FastMCP("IBM-FlashSystem-Expert-KB")
+
+# 延遲初始化之單例審計器與研究代理（模組於首次呼叫時才匯入，不影響既有工具啟動）
+_SHARED_AUDITOR: Optional[Any] = None
+_SHARED_RESEARCH_AGENT: Optional[Any] = None
+
+
+def _get_auditor() -> Any:
+    """取得或初始化單例 GroundingAuditor"""
+    global _SHARED_AUDITOR
+    if _SHARED_AUDITOR is None:
+        import grounding_auditor
+
+        _SHARED_AUDITOR = grounding_auditor.GroundingAuditor()
+    return _SHARED_AUDITOR
+
+
+def _get_research_agent() -> Any:
+    """取得或初始化單例 ResearchAgent，複用其原廠查證工具"""
+    global _SHARED_RESEARCH_AGENT
+    if _SHARED_RESEARCH_AGENT is None:
+        import research_agent
+
+        _SHARED_RESEARCH_AGENT = research_agent.ResearchAgent(auditor=_get_auditor())
+    return _SHARED_RESEARCH_AGENT
+
 
 @mcp.tool()
 def ask_flashsystem_expert(query: str, top_k: int = 25) -> str:
@@ -64,6 +92,90 @@ def search_flashsystem_kb(query: str, top_k: int = 5) -> str:
         output_lines.append(f"{entry_header}\n{content}\n")
     
     return "\n" + ("=" * 40) + "\n" + "\n---\n".join(output_lines)
+
+@mcp.tool()
+def inspect_redbook_toc(keywords: List[str]) -> str:
+    """
+    依關鍵字搜尋 200+ 本 IBM 官方紅皮書（sg24*/redp*）與原廠指南之書名與章節目錄（Table of Contents）。
+    免外部 LLM API Key，適合在架構評估或遷移規劃前先精準定位對應書籍與頁碼。
+
+    Args:
+        keywords: 篩選書籍與章節目錄的關鍵字列表（例如 ["HyperSwap", "PBHA", "3-Site", "partition"]）
+    """
+    agent = _get_research_agent()
+    return agent._tool_inspect_redbook_toc({"keywords": keywords})
+
+
+@mcp.tool()
+def read_pdf_pages(
+    pdf_name: str,
+    start_page: int = 1,
+    end_page: int = 5,
+    keyword_filter: str = "",
+) -> str:
+    """
+    直接連續翻閱指定 IBM 官方 PDF 手冊的頁面全文（單次最多 8 頁），或於整本手冊內以 keyword_filter 精準定位頁碼。
+    免外部 LLM API Key，避免檢索切片斷章取義，適合精讀架構對照表與限制條款。
+
+    Args:
+        pdf_name: 官方 PDF 檔名或代號（例如 "sg248542.pdf"、"sg248569.pdf"、"9.1.0_svc_bkmap_cliguidebk.pdf"）
+        start_page: 起始頁碼（1-based）
+        end_page: 結束頁碼（1-based，單次最多讀取 8 頁）
+        keyword_filter: 選填；若指定且頁碼範圍過大或皆為 1，將全文掃描該 PDF 並定位包含此關鍵字的頁碼
+    """
+    agent = _get_research_agent()
+    return agent._tool_read_pdf_pages(
+        {
+            "pdf_name": pdf_name,
+            "start_page": start_page,
+            "end_page": end_page,
+            "keyword_filter": keyword_filter,
+        }
+    )
+
+
+@mcp.tool()
+def verify_cli_commands(command_names: List[str]) -> str:
+    """
+    強制核對 IBM Storage Virtualize 9.1.0 / 8.5.x 官方 CLI 手冊之真實指令名稱、頁碼、完整合法 -flag 參數清單與語法原文。
+    免外部 LLM API Key，在 IBM Bob 輸出任何 CLI 指令前強烈建議調用此工具核對。
+
+    Args:
+        command_names: 欲查證的 CLI 指令名稱列表（例如 ["mkreplicationpolicy", "chportethernet", "mkpartition"]）
+    """
+    agent = _get_research_agent()
+    return agent._tool_verify_cli_commands({"command_names": command_names})
+
+
+@mcp.tool()
+def audit_flashsystem_response(query: str, draft_answer: str) -> str:
+    """
+    對草擬的技術回答執行確定性防幻覺與原廠引述稽核（Grounding Audit）。
+    免外部 LLM API Key，自動比對官方 497 筆 CLI 白名單、攔截廢棄/幻覺指令（如 chnodeip、chvolumegroup -suspend）與非法旗標。
+
+    Args:
+        query: 原始客戶或工程師技術提問
+        draft_answer: IBM Bob 草擬完成的技術解答全文
+    """
+    auditor = _get_auditor()
+    report: Dict[str, Any] = auditor.audit_response(query=query, draft_answer=draft_answer)
+    return json.dumps(report, ensure_ascii=False, indent=2)
+
+
+@mcp.tool()
+def check_query_ambiguity(query: str) -> str:
+    """
+    檢測使用者技術提問是否存在跨世代版本矛盾、硬體物理邊界衝突或操作維度混淆。
+    若環境未設定外部 GEMINI_API_KEY 則安全回傳 {"has_clash": false}。
+
+    Args:
+        query: 客戶或工程師原始技術提問
+    """
+    import universal_ambiguity_detector
+
+    clash_info: Dict[str, Any] = universal_ambiguity_detector.UniversalAmbiguityDetector.evaluate_clash(query)
+    return json.dumps(clash_info, ensure_ascii=False, indent=2)
+
 
 @mcp.tool()
 def trigger_kb_ingestion() -> str:
