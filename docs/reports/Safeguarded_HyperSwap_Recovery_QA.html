@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>IBM FlashSystem V8.5.0 Safeguarded Copy + HyperSwap 單一 Volume 還原：問答紀錄</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  body { font-family: "PingFang TC", "Heiti TC", "STHeiti", "Arial Unicode MS", sans-serif;
+         font-size: 10.5pt; line-height: 1.65; color: #1f2328; }
+  h1 { font-size: 18pt; margin: 0 0 4px; border-bottom: 2px solid #3b82d4; padding-bottom: 6px; }
+  h2 { font-size: 14pt; margin: 22px 0 8px; color: #0b3d7a; border-left: 4px solid #3b82d4; padding-left: 8px; page-break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 14px 0 6px; page-break-after: avoid; }
+  .meta { color: #57606a; font-size: 9.5pt; margin-bottom: 14px; }
+  .q { background: #eef4fb; border: 1px solid #c9dcf2; border-radius: 4px; padding: 8px 12px; margin: 8px 0 12px; }
+  .q b { color: #0b3d7a; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0 12px; font-size: 9.5pt; page-break-inside: avoid; }
+  th, td { border: 1px solid #d0d7de; padding: 5px 8px; vertical-align: top; text-align: left; }
+  th { background: #f0f3f6; }
+  pre { background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 4px; padding: 8px 10px;
+        font-family: Menlo, Monaco, monospace; font-size: 9pt; white-space: pre-wrap; word-break: break-all; page-break-inside: avoid; }
+  code { font-family: Menlo, Monaco, monospace; font-size: 9pt; background: #f0f3f6; padding: 0 3px; border-radius: 3px; }
+  .warn { background: #fff8e6; border: 1px solid #f0d58a; border-radius: 4px; padding: 8px 12px; margin: 10px 0; page-break-inside: avoid; }
+  .src { color: #57606a; font-size: 9pt; }
+  ul, ol { margin: 4px 0 8px; padding-left: 22px; }
+  .footer { margin-top: 28px; padding-top: 8px; border-top: 1px solid #d0d7de; color: #57606a; font-size: 9pt; text-align: center; }
+</style>
+</head>
+<body>
+
+<h1>Safeguarded Copy + HyperSwap 單一 Volume 還原：問答紀錄</h1>
+<div class="meta">環境：IBM FlashSystem 7300（V8.5.0）　|　工具：IBM Copy Services Manager (CSM)　|　資料來源：IBM 官方紅皮書與 CLI 手冊</div>
+
+<h2>問題 1　如何對 13 顆 volume 的 Volume Group 中的單一 HyperSwap volume 做 Safeguarded 還原（V8.5.0）？</h2>
+<div class="q"><b>提問：</b>你可以舉例如何對單一一個 Volume 做回復（V8.5.0）Safeguarded Copy + HyperSwap，屬於一個 13 顆 volume 組成的 volume group 中的其中一顆。</div>
+
+<p>以下以 Volume Group <code>VG_APP01</code>（13 顆 HyperSwap volume）、損毀的 <code>vol_db07</code> 為例。手冊有明文的部分標註來源；手冊沒寫的部分明確標示為「推論」或「未記載」。</p>
+
+<h3>1.1　技術定性與版本邊界</h3>
+<table>
+  <tr><th>項目</th><th>V8.5.0 Safeguarded Copy（本題）</th><th>8.6.x / 9.1.x Volume Group Snapshot</th></tr>
+  <tr><td>備份管理</td><td>Safeguarded policy（<code>mksafeguardedpolicy</code>）加 CSM</td><td>Snapshot policy，不需要 CSM</td></tr>
+  <tr><td>還原動作</td><td>CSM 的 Recover Backup（建新 volume）或 Restore Backup to Production（覆寫）</td><td>一般快照可用 <code>restorefromsnapshot</code>；Safeguarded snapshot 需先 clone</td></tr>
+  <tr><td>還原粒度</td><td>CSM session 以整個 Volume Group 為單位</td><td>可用 <code>-volumes</code> 只還原部分 volume（9.1.0 手冊）</td></tr>
+</table>
+<ul>
+  <li>HyperSwap 在 8.5.0 可做 Safeguarded，但 <b>recovery 前必須先轉成一般 volume</b>。<span class="src">[來源: redp5654.pdf, 第 26 頁]</span></li>
+  <li>最佳實務是把 Safeguarded 備份設在 HyperSwap 的 master site，還原流程最單純。<span class="src">[來源: redp5654.pdf, 第 50 頁]</span></li>
+  <li>每個 Safeguarded Volume Group 最多 512 顆 volume。<span class="src">[來源: redp5654.pdf, 第 26 頁]</span></li>
+</ul>
+
+<h3>1.2　為什麼不能直接「只還原那一顆」</h3>
+<ul>
+  <li>CSM 的 Restore Backup to Production 是選 Volume Group，再選備份版本，備份會完全取代 Volume Group 內目前定義的 source volumes。<span class="src">[來源: redp5654.pdf, 第 53 頁]</span></li>
+  <li>手冊沒有寫 CSM 能在 session 內只選 1 顆 volume 做 in-place 覆寫。<b>官方未記載</b>，不能宣稱可行。</li>
+</ul>
+
+<h3>1.3　建議流程：用 Recover Backup 取得單顆還原版本</h3>
+<p>Recover Backup 會在 source volume 所在的 parent pool 建立新的還原 volume（R1），不覆寫原 volume，R1 預設不對應任何 host。<span class="src">[來源: redp5654.pdf, 第 45、48 頁]</span></p>
+
+<p><b>步驟 0　事前檢查</b>：在 CSM 確認備份版本；先用 Recover Backup 測試各版本，找出未被污染的版本。<span class="src">[來源: redp5654.pdf, 第 44 頁]</span></p>
+
+<p><b>步驟 1　確認 HyperSwap 兩個 copy 的位置</b></p>
+<pre>lsvdisk -delim : -filtervalue function=aux
+lsvdisk -delim : -filtervalue function=master</pre>
+<p class="src">[來源: redp5654.pdf, 第 50、51 頁]</p>
+
+<p><b>步驟 2　把 vol_db07 轉成一般 volume</b>（master site 有 Safeguarded 備份、aux site 沒有的情境）</p>
+<pre>rmvolumecopy -pool Pool_B -removefcmaps vol_db07</pre>
+<ul>
+  <li>會移除 aux site 的 copy、相關 FlashCopy mappings 與 change volume，master copy 成為獨立 volume。<span class="src">[來源: redp5654.pdf, 第 51 頁]</span></li>
+  <li>語法已對照手冊：<span class="src">[來源: STPVGU_8.5.x_svc_bkmap_cliguidebk.pdf, 第 1966 頁（PDF 頁碼）；9.1.0_svc_bkmap_cliguidebk.pdf, 第 836 頁]</span></li>
+</ul>
+<div class="warn"><b>風險：</b>此步驟之後 vol_db07 沒有 HyperSwap 保護，存在 HA 空窗期；其他 12 顆 volume 維持 HyperSwap。若備份在 aux site 或兩個 site 都有，流程不同。<span class="src">[來源: redp5654.pdf, 第 51、52 頁]</span></div>
+
+<p><b>步驟 3　在 CSM 執行 Recover Backup</b>：Sessions 選 VG_APP01 → Session Actions → Command → Recover Backup → 選乾淨的備份版本。還原 volume 以「原名稱加備份時間戳」命名。<span class="src">[來源: redp5654.pdf, 第 44–46 頁]</span></p>
+
+<p><b>步驟 4　驗證 R1</b>：Assign R1 to host，只選 vol_db07 對應的 R1，對應到測試 host 驗證；不需要時用 Terminate H1R1 清除，要保留 R1 則用 Terminate H1 Keep R1。<span class="src">[來源: redp5654.pdf, 第 48、49 頁]</span></p>
+
+<p><b>步驟 5　把好資料放回生產（推論，手冊未記載）</b></p>
+<ul>
+  <li>A. 主機層回填：在測試 host 以 DB 或檔案層工具把資料複製回生產 vol_db07。UID、LUN 對應與 Volume Group 成員都不變，最安全。</li>
+  <li>B. 換 volume：停機、取消對應、把 R1 對應給生產 host。volume UID 與 Volume Group 成員身分會改變，需另外評估。手冊沒有 B 的官方流程。</li>
+</ul>
+
+<p><b>步驟 6　恢復 HyperSwap</b>：手冊要求還原後重新建立另一個 copy。<span class="src">[來源: redp5654.pdf, 第 56 頁]</span></p>
+<pre>addvolumecopy -pool &lt;pool_id_or_name&gt; &lt;volume_name_or_id&gt;</pre>
+
+<h3>1.4　生產衝擊摘要</h3>
+<table>
+  <tr><th>項目</th><th>影響</th></tr>
+  <tr><td>vol_db07 的 HA 保護</td><td>步驟 2 到 6 之間沒有，需排進維護窗口</td></tr>
+  <tr><td>其他 12 顆 volume</td><td>維持 HyperSwap 與 Safeguarded policy</td></tr>
+  <tr><td>容量與頻寬</td><td>還原 volume 建在 parent pool，需預留空間；aux 重建 copy 需預估同步時間</td></tr>
+  <tr><td>權限</td><td>CSM recover/restore 用一般 Administrator；提前刪除 Safeguarded 備份需 Security Administrator。<span class="src">[來源: redp5654.pdf, 第 25 頁]</span></td></tr>
+  <tr><td>Volume Group 完整性</td><td>轉成一般 volume 的那顆是否仍留在原 Volume Group，手冊未記載，需在測試環境確認</td></tr>
+</table>
+
+<h3>1.5　官方未記載、需自行確認的點</h3>
+<ol>
+  <li>CSM 在 8.5.0 能否只對 session 內單顆 volume 做 Restore Backup to Production：紅皮書沒寫。</li>
+  <li><code>rmvolumecopy</code> 之後，volume 與 Safeguarded policy 的關係是否影響後續備份排程：沒有文件說明。</li>
+  <li>若日後升級到 9.1.x，可改用 Volume Group Snapshot。Safeguarded snapshot 不能直接還原，要先 clone。<span class="src">[來源: redp5737.pdf, 第 35 頁]</span></li>
+</ol>
+
+<h2>問題 2　CSM Recover Backup 失敗：IWNR2852E / CMMVC8709E</h2>
+<div class="q"><b>提問：</b>從 Copy Services Manager 做 Recover Backup 遇到錯誤：IWNR1027E，階段作業 SafeGuard_rootvg_BOK_FS7300 的 Recover Backup 完成但發生一個以上錯誤；IWNR2852E：a hardware error creating a target volume for source volume INWAST1_rootvg，硬體回傳錯誤碼 CMMVC8709E。</div>
+
+<p>圖片顯示的錯誤碼為 <b>CMMVC8709E</b>（文字中的 CMMVC87098 應為輸入錯誤）。</p>
+<table>
+  <tr><th>項目</th><th>內容</th></tr>
+  <tr><td>官方訊息</td><td>The command failed because the caching IO groups are not in the same sites as the storage pools</td></tr>
+  <tr><td>原因</td><td>HyperSwap topology 下建立 volume 時，caching I/O group 必須與 storage pool 位於同一個 site</td></tr>
+  <tr><td>官方處置</td><td>確認 caching I/O group 與 storage pool 在相同 site 後重試</td></tr>
+</table>
+<p class="src">[來源: STPVGU_8.5.x_svc_bkmap_cliguidebk.pdf, 第 2174 頁（PDF 頁碼）]</p>
+<p><b>推論（非官方明文）：</b>CSM 的 Recover Backup 會在 source volume 所在 parent pool 建立還原 volume <span class="src">[來源: redp5654.pdf, 第 45 頁]</span>；若此時 pool 與 I/O group 的 site 不一致，就會觸發此錯誤。</p>
+
+<h3>診斷指令（均已對照手冊）</h3>
+<pre>lssystem
+lssite
+lsiogrp
+lsmdiskgrp
+lsvdisk INWAST1_rootvg
+lsvdiskcopy INWAST1_rootvg
+lsfcmap -showhidden</pre>
+<ul>
+  <li><code>lssystem</code>：看 <code>topology</code> 是否為 hyperswap。</li>
+  <li><code>lsiogrp</code> / <code>lsmdiskgrp</code>：看 site 欄位。</li>
+  <li><code>lsfcmap -showhidden</code> 是 9.1.0 手冊語法；8.5.x 對 <code>-showhidden</code> 的支援未逐項確認，報錯時改用不帶旗標的 <code>lsfcmap</code>。</li>
+</ul>
+
+<h2>問題 3　依截圖解讀 volume 清單與備份清單</h2>
+<div class="q"><b>提問：</b>Follow by（附兩張 GUI 截圖）。</div>
+
+<h3>截圖 1：Volume 清單</h3>
+<table>
+  <tr><th>觀察</th><th>說明</th></tr>
+  <tr><td><code>INWAST1_rootvg</code> 下有 (FS7300_1) 與 (FS7300_2) 兩個 copy，磁區群組欄為「多重」</td><td>兩個 copy 位於不同 pool；僅憑截圖無法分辨是 Volume Mirroring 或 HyperSwap</td></tr>
+  <tr><td>兩個 copy 皆線上、已同步＝是</td><td>健康的雙 copy 狀態</td></tr>
+  <tr><td><code>FS7300_1</code> 列顯示 <code>SafeGuard_rootvg</code></td><td>Safeguarded 備份綁在 copy「FS7300_1」所在 pool</td></tr>
+  <tr><td>INWAST2、NBDEV、NBMQT2 的 SafeGuard 在 _2；NBMQT1 在 _1</td><td>各 volume 的 Safeguarded 備份位置不一致</td></tr>
+</table>
+
+<h3>截圖 2：備份清單</h3>
+<ul>
+  <li><code>INWAST1_rootvg (FS7300_1)</code>（250 GiB）底下有一長串 <code>bk_17xxxxxxxx_0</code>，時間為 2026/10/19 至 2026/12/09，每日 18:00。</li>
+  <li>全部顯示「正在複製」、進度 0%。這不一定異常：Safeguarded 備份在 FlashCopy 層通常沒有背景複製（copy rate 0），這是合理推論，手冊對 <code>-copyrate 0</code> 的說明為沒有背景複製。<span class="src">[來源: STPVGU_8.5.x_svc_bkmap_cliguidebk.pdf, 第 1119 頁（PDF 頁碼）]</span></li>
+  <li>清單底部顯示 2704 個磁區，備份數量龐大。</li>
+</ul>
+
+<div class="warn"><b>重要提醒：</b>手冊寫明「Mirrored volumes cannot be safeguarded」，鏡像 volume 不能被 Safeguarded。<span class="src">[來源: redp5654.pdf, 第 26 頁]</span>　因此需要先確認這顆 volume 是 HyperSwap 而非 Volume Mirroring（見問題 4）。</div>
+
+<h3>需要確認的資料</h3>
+<table>
+  <tr><th>要確認的事</th><th>指令</th><th>看哪一欄</th></tr>
+  <tr><td>拓撲</td><td><code>lssystem</code></td><td><code>topology</code></td></tr>
+  <tr><td>是否 HyperSwap</td><td><code>lsvdisk INWAST1_rootvg</code></td><td><code>function</code>（master/aux）、<code>copy_count</code>、<code>RC_name</code></td></tr>
+  <tr><td>兩個 copy 所在 pool</td><td><code>lsvdiskcopy INWAST1_rootvg</code></td><td><code>mdisk_grp_name</code></td></tr>
+  <tr><td>pool / I/O group 的 site</td><td><code>lsmdiskgrp</code>、<code>lsiogrp</code></td><td><code>site_id</code>、<code>site_name</code></td></tr>
+  <tr><td>Safeguarded 備份位置</td><td><code>lsvdisk INWAST1_rootvg</code></td><td><code>safeguarded_mdisk_grp_name</code></td></tr>
+</table>
+<p class="src">[來源: STPVGU_8.5.x_svc_bkmap_cliguidebk.pdf, lsvdisk 輸出欄位，第 1738–1747 頁（PDF 頁碼）]</p>
+
+<h2>問題 4　確認為 HyperSwap volume 後的處置方案</h2>
+<div class="q"><b>提問：</b>Those are HyperSwap volumes.</div>
+
+<h3>7.1　結論</h3>
+<ul>
+  <li>手冊明確要求：HyperSwap 的 Safeguarded volume 必須先轉成一般 volume 才能 recovery。<span class="src">[來源: redp5654.pdf, 第 26 頁]</span></li>
+  <li>直接在 HyperSwap volume 上執行 CSM Recover Backup 沒有做這個前置步驟。</li>
+  <li>「前置條件沒做」有手冊支持；「這就是 CMMVC8709E 的直接成因」是推論，沒有文件把兩者直接連結。</li>
+</ul>
+
+<h3>7.2　依 Safeguarded 備份位置選擇要移除的 copy</h3>
+<table>
+  <tr><th>情境</th><th>要移除的 copy</th><th>手冊來源</th></tr>
+  <tr><td>備份在 master site，aux 沒有</td><td>移除 aux copy</td><td>redp5654.pdf, 第 50 頁</td></tr>
+  <tr><td>備份在 aux site，master 沒有</td><td>移除 master copy</td><td>redp5654.pdf, 第 51 頁</td></tr>
+  <tr><td>兩個 site 都有備份，要還原到 master</td><td>依 Dual HyperSwapped sites 流程</td><td>redp5654.pdf, 第 52 頁</td></tr>
+</table>
+<div class="warn"><b>最重要：</b>要移除的是「沒有 Safeguarded 備份的那個 copy」，留下有備份的那個，它才會成為 CSM 可 recovery 的獨立 volume。判斷反了會移掉有備份的 copy。<br>
+另外，第 52 頁「Dual HyperSwapped sites」的步驟文字寫 <code>function=master</code>，說明卻寫移除 auxiliary site 的 copy，疑為原文筆誤，若屬此情境請先與 IBM 支援確認。</div>
+
+<h3>7.3　指令（以備份在 master、移除 aux 為例）</h3>
+<pre>rmvolumecopy -copy &lt;aux_copy_id&gt; -pool &lt;aux_pool_name_or_id&gt; -removefcmaps INWAST1_rootvg</pre>
+<ol>
+  <li>copy ID 與 pool 名稱必須用診斷指令查到的實際值。</li>
+  <li>在 CSM 重新執行 Recover Backup 並驗證 R1。</li>
+  <li>完成後重建 HyperSwap：<code>addvolumecopy -pool &lt;pool_id_or_name&gt; INWAST1_rootvg</code>。<span class="src">[來源: redp5654.pdf, 第 56 頁]</span></li>
+</ol>
+
+<h3>7.4　風險評估</h3>
+<table>
+  <tr><th>風險</th><th>說明</th></tr>
+  <tr><td>HA 保護空窗</td><td>從 <code>rmvolumecopy</code> 到 <code>addvolumecopy</code> 同步完成之間，只剩單一 copy</td></tr>
+  <tr><td>rootvg</td><td>是否能降級運行由應用端決定；AS/400（IBM i）相關 volume 更需維護窗口</td></tr>
+  <tr><td>重建同步成本</td><td>需重新同步 250 GiB，佔用站間頻寬</td></tr>
+  <tr><td>備份依賴</td><td>約 60 個每日備份依附在保留的 copy 上，移除錯誤 copy 有資料依賴風險</td></tr>
+  <tr><td>Safeguarded 保護條件</td><td>停止或強制停止 Safeguarded FlashCopy mapping 僅 Security Admin 或 superuser 可執行；<code>-removefcmaps</code> 是否被此限制擋下，手冊未明確說明</td></tr>
+</table>
+
+<h3>7.5　較保守的做法</h3>
+<ol>
+  <li>先不做 <code>rmvolumecopy</code>，收齊診斷資料。</li>
+  <li>先挑較不重要的 HyperSwap 測試 volume（例如 <code>AS400_test</code>、<code>NBTESTAP_rootvg</code> 一類）做同樣流程，確認 CSM Recover Backup 能成功，再處理 <code>INWAST1_rootvg</code>。</li>
+  <li>備份位置與 INWAST1 相同結構（在 _1）的 <code>NBMQT1_rootvg</code> 也可作為驗證對象。</li>
+</ol>
+
+<h3>7.6　官方未記載的部分</h3>
+<ul>
+  <li>CSM Recover Backup 在 HyperSwap 環境下，如何選擇建立 R1 的 pool 與 I/O group。</li>
+  <li>CMMVC8709E 與 HyperSwap 前置條件之間的直接因果。</li>
+  <li>已轉成一般 volume、備份 volume 仍存在時，<code>addvolumecopy</code> 對 Safeguarded 備份的影響。</li>
+</ul>
+
+<h2>待辦：請提供以下輸出以進一步判斷</h2>
+<ol>
+  <li><code>lssystem</code> 中的 <code>topology</code>、<code>code_level</code>。</li>
+  <li><code>lsvdisk INWAST1_rootvg</code> 的完整詳細輸出（<code>function</code>、<code>RC_name</code>、<code>safeguarded_mdisk_grp_name</code>）。</li>
+  <li><code>lsvdiskcopy INWAST1_rootvg</code> 的輸出。</li>
+  <li><code>lsmdiskgrp</code> 與 <code>lsiogrp</code> 的輸出（含 site 欄位）。</li>
+</ol>
+
+<div class="footer">
+  CLI 語法已用 <code>verify_cli_commands</code> 對照官方手冊；<code>audit_flashsystem_response</code> 回報通過，但因未抽出指令，僅代表未觸發禁用清單。<br>
+  頁碼標示「PDF 頁碼」者為 PDF 檔案頁序，不一定等於書上印刷頁碼。本文件為通用範例，實際操作前請在測試環境驗證。<br>
+  Made with IBM Bob
+</div>
+
+</body>
+</html>
