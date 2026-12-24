@@ -1,28 +1,31 @@
 ---
-description: IBM FlashSystem Knowledge_DB 工作區導航、精準檢索與獨立 Worktree 隔離規範
+description: IBM FlashSystem Knowledge_DB 工作區導航、精準檢索與工具呼叫規範（Harness² Invariant Edits）
 globs: "**/*"
 alwaysApply: true
 ---
 
-# 工作區精準檢索與工具介面規範 (Workspace Navigation)
+# 工作區精準檢索與工具介面規範 (Workspace Navigation & Tool Guidance)
+
+本規則由 **Harness² 任務層級遞迴（通用不變性修改 Invariant Edits）** 生成，旨在保護上下文視窗（Context Budget）並規範工具呼叫邊界。
 
 ## 1. 精準檢索與大型檔案隔離 (Scoped Search Guardrails)
 * **禁止全目錄無差別掃描**：嚴禁在專案根目錄直接對 `*` 執行未過濾的 `grep` 或 `find`。
-* **強制排除大型資料與二進位資產**：檢索或讀取檔案時，必須明確略過以下目錄與檔案：
-  * `vector_db/`（獨立 16 GB ChromaDB 向量庫）
-  * `raw_data/pdfs/`（獨立 5.6 GB 官方 PDF 手冊）
-  * `raw_data/authoritative_pdfs_fts.sqlite3`、`extracted_images/`、`backups/`、`logs/`、`.venv/`
-  * `db_trace.log`、`cloudflared.log`、`trace.log`、`web_app.log`
+* **強制排除大型日誌與二進位資產**：檢索或讀取檔案時，必須明確略過以下高消耗路徑：
+  * `db_trace.log`（約 384 MB，ChromaDB 追蹤日誌）
+  * `cloudflared.log`（約 17 MB，通道連線日誌）
+  * `trace.log`、`web_app.log`、`chroma_server.log`
+  * `vector_db/`、`raw_data/`、`extracted_images/`、`backups/`、`worktrees/`
+* **忽略根目錄歷史單次測試檔**：根目錄下的 `test_db*.py`、`test_parse*.py`、`patch_*.py` 為早期單次除錯腳本；正式自動化測試統一存放於 `tests/` 目錄下。
 
 ## 2. 核心模組職責映射 (Core Module Map)
-* **MCP 伺服器介面**：`mcp_server.py`（由 `.bob/mcp.json` 透過 `./scripts/run_bob_mcp.sh` 啟動）
-* **自主原廠查證工具**：`research_agent.py`（紅皮書 TOC、PDF 翻頁、9.1.0 CLI 手冊核對）
-* **雙軌檢索核心**：`vector_store.py`（ChromaDB 語意 + SQLite FTS5 BM25）
+進行功能修改或除錯時，請直接鎖定以下核心檔案：
+* **中央提示詞與領域規則**：`prompts.py`（定義 `ANTIGRAVITY_MASTER_SYSTEM_PROMPT` 與意圖路由提示詞）
+* **RAG 雙軌檢索與 ReAct 核心**：`rag_core.py`、`vector_store.py`
 * **幻覺攔截與引述稽核**：`grounding_auditor.py`
-* **跨架構意圖消歧**：`universal_ambiguity_detector.py`
-* **中央提示詞與專家推理**：`prompts.py`、`rag_core.py`
-* **獨立系統設定**：`config.py`（優先讀取本目錄 `.env` 之 `VECTOR_DB_PATH=./vector_db`）
+* **跨架構意圖消歧中介層**：`universal_ambiguity_detector.py`
+* **MCP 伺服器介面**：`mcp_server.py`（搭配 `mcp_config.json`）
+* **Web 服務與稽核紀錄**：`web_app.py`、`auth.py`、`audit_logger.py`
 
-## 3. 獨立虛擬環境與品質規範
-* 執行 Python 腳本或測試時，一律使用本目錄獨立虛擬環境 `.venv/bin/python`（相對路徑，不寫死本機絕對路徑）。
-* 所有新增或修改之 Python 函式必須具備明確的 Type Hints 與繁體中文註解，並通過 `tests/` 自動化測試驗證。
+## 3. 工具呼叫與測試規範 (Tool Interface & Verification)
+* **虛擬環境一致性**：執行 Python 腳本或測試時，優先使用專案虛擬環境 `.venv/bin/python` 或對應之 `pytest`。
+* **品質門檻**：任何修改皆須包含明確的 Python Type Hints 與繁體中文註解，並通過 `tests/` 目錄下的單元測試驗證。

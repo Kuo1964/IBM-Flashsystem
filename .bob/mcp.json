@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "ibm-flashsystem-kb": {
-      "command": "./scripts/run_bob_mcp.sh",
+      "command": "/Users/yhkuo/IBM_FlashSystem_Bob/scripts/run_bob_mcp.sh",
       "args": [],
       "disabled": false,
       "alwaysAllow": [
@@ -11,7 +11,8 @@
         "verify_cli_commands",
         "audit_flashsystem_response",
         "check_query_ambiguity",
-        "get_kb_stats"
+        "get_kb_stats",
+        "ask_flashsystem_expert"
       ]
     }
   }
