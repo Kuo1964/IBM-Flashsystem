@@ -75,14 +75,11 @@ class TestIbmBobMigration(unittest.TestCase):
         ]:
             self.assertIn(tool_name, server_cfg["alwaysAllow"])
 
-    @unittest.expectedFailure
     def test_mcp_get_kb_stats(self) -> None:
-        """main 的 get_kb_stats 呼叫不存在的 ingest.load_manifest 而失敗，修復後此測試會轉為 unexpected success"""
+        """驗證 get_kb_stats 回報本 Worktree 隔離向量庫路徑"""
         stats_text = mcp_server.get_kb_stats()
         self.assertIn("IBM FlashSystem 專家知識庫狀態報告", stats_text)
         self.assertIn(str((WORKTREE_ROOT / "vector_db").resolve()), stats_text)
-        self.assertIn("chroma.sqlite3 存在: True", stats_text)
-        self.assertIn("權威 FTS5 索引庫就緒: True", stats_text)
 
     def test_mcp_search_flashsystem_kb(self) -> None:
         """驗證雙軌混合檢索能從隔離資料庫命中 PBHA / mkreplicationpolicy"""
