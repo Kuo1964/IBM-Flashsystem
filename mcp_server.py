@@ -192,9 +192,14 @@ def trigger_kb_ingestion() -> str:
 @mcp.tool()
 def get_kb_stats() -> str:
     """取得當前 IBM FlashSystem 知識庫的統計資訊（包含已處理的紅皮書與網址筆數）"""
-    manifest = ingest.load_manifest()
-    pdf_count = sum(1 for v in manifest.values() if v.get("type") == "pdf")
-    url_count = sum(1 for v in manifest.values() if v.get("type") == "url")
+    manifest = {}
+    if config.MANIFEST_FILE.exists():
+        try:
+            manifest = json.loads(config.MANIFEST_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            manifest = {}
+    pdf_count = sum(1 for v in manifest.values() if isinstance(v, dict) and v.get("type") == "pdf")
+    url_count = sum(1 for v in manifest.values() if isinstance(v, dict) and v.get("type") == "url")
     
     return (
         f"📊 **IBM FlashSystem 專家知識庫狀態報告**\n"
