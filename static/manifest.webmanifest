@@ -1,0 +1,20 @@
+{
+  "name": "IBM FlashSystem AI 技術服務台",
+  "short_name": "FlashSystem AI",
+  "description": "IBM FlashSystem 全系列企業級 AI 技術專家知識庫與即時診斷服務台",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#080c16",
+  "theme_color": "#080c16",
+  "lang": "zh-TW",
+  "icons": [
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

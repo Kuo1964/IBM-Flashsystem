@@ -16,11 +16,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import httpx
 
+import community_store
 import config
 import vector_store
 import ingest
 import prompts
 import rag_core
+import support_store
+import support_sync
 from key_manager import KeyManager
 
 print(f"📦 [Web Portal] 已綁定向量庫路徑: {config.VECTOR_DB_DIR}")
@@ -349,12 +352,40 @@ async def delete_session(session_id: str, request: Request):
 
 @app.get("/", response_class=HTMLResponse)
 async def serve_portal_ui():
-    """提供 Web Portal 前端介面主頁"""
+    """提供一般使用者 Web Portal 前端介面主頁"""
     static_file = config.STATIC_DIR / "index.html"
     if static_file.exists():
         with open(static_file, "r", encoding="utf-8") as f:
             return f.read()
     return "<h1>IBM FlashSystem 專家系統 Web Portal 服務已啟動</h1>"
+
+
+@app.get("/admin", response_class=HTMLResponse)
+async def serve_admin_ui():
+    """提供獨立的系統管理員控制台介面（與一般使用者前台完全分離）"""
+    admin_file = config.STATIC_DIR / "admin.html"
+    if admin_file.exists():
+        with open(admin_file, "r", encoding="utf-8") as f:
+            return f.read()
+    raise HTTPException(status_code=404, detail="找不到管理員控制台介面")
+
+
+@app.get("/manifest.webmanifest")
+async def serve_pwa_manifest():
+    """提供 PWA Web App Manifest 設定檔（支援手機加入主畫面）"""
+    manifest_file = config.STATIC_DIR / "manifest.webmanifest"
+    if manifest_file.exists():
+        return FileResponse(str(manifest_file), media_type="application/manifest+json")
+    raise HTTPException(status_code=404, detail="找不到 PWA Manifest 檔案")
+
+
+@app.get("/app-icon.svg")
+async def serve_pwa_icon():
+    """提供 PWA 與瀏覽器分頁向量圖示"""
+    icon_file = config.STATIC_DIR / "app-icon.svg"
+    if icon_file.exists():
+        return FileResponse(str(icon_file), media_type="image/svg+xml")
+    raise HTTPException(status_code=404, detail="找不到 App 圖示檔案")
 
 @app.get("/api/stats")
 async def get_kb_statistics():
@@ -383,7 +414,9 @@ async def get_kb_statistics():
         "total_chunks_estimate": total_chunks,
         "embedding_model": config.EMBEDDING_MODEL,
         "llm_model": config.LLM_MODEL,
-        "vision_model": config.VISION_MODEL
+        "vision_model": config.VISION_MODEL,
+        "support_kb_stats": support_store.get_support_store().get_sync_status(),
+        "community_kb_stats": community_store.get_community_store().get_sync_status(),
     }
 
 
@@ -417,7 +450,7 @@ async def query_knowledge_base_stream(req: QueryRequest, request: Request):
             yield f"event: thinking\ndata: {json.dumps({'stage': 'intent', 'text': '🧠 正在分析提問意圖與術語擴展...'}, ensure_ascii=False)}\n\n"
             await asyncio.sleep(0.15)
             
-            yield f"event: thinking\ndata: {json.dumps({'stage': 'retrieval', 'text': '📚 正在檢索 ChromaDB 官方知識庫 (782k chunks) 與原廠 Redbooks...'}, ensure_ascii=False)}\n\n"
+            yield f"event: thinking\ndata: {json.dumps({'stage': 'retrieval', 'text': '📚 正在雙軌檢索官方手冊主庫與 IBM Support 通告 / 版本問題庫...'}, ensure_ascii=False)}\n\n"
             await asyncio.sleep(0.2)
             
             yield f"event: thinking\ndata: {json.dumps({'stage': 'grounding', 'text': '🛡️ 正在啟動自主研究代理與 CLI 語法審計...'}, ensure_ascii=False)}\n\n"
@@ -679,6 +712,50 @@ async def clear_query_cache(request: Request):
     count = len(QUERY_CACHE)
     QUERY_CACHE.clear()
     return {"status": "success", "cleared_entries": count, "message": "語意快取已成功清空"}
+
+
+class SupportSyncTriggerRequest(BaseModel):
+    force_full: bool = False
+    target_tcs: Optional[List[str]] = None
+    include_one_hop_matrix: bool = True
+
+
+@app.get("/api/admin/support-sync/status")
+def get_support_sync_status(request: Request) -> Dict[str, Any]:
+    """查詢 IBM Support 獨立知識庫統計與背景同步狀態（僅限管理員存取）"""
+    require_admin(request)
+    stats = support_store.get_support_store().get_sync_status()
+    return {
+        "running": support_sync.is_sync_running(),
+        **stats,
+    }
+
+
+@app.post("/api/admin/support-sync/trigger")
+def trigger_support_sync(req: SupportSyncTriggerRequest, request: Request) -> Dict[str, Any]:
+    """於背景非同步觸發 IBM Support 增量與斷點續傳同步（僅限管理員存取，併發重入回傳 409）"""
+    require_admin(request)
+    if support_sync.is_sync_running():
+        raise HTTPException(status_code=409, detail="IBM Support 同步作業已在背景執行中，請稍後再查。")
+
+    import threading
+
+    def _bg_worker() -> None:
+        try:
+            support_sync.run_support_sync(
+                trigger_source="web_admin",
+                force_full=req.force_full,
+                target_tcs=req.target_tcs,
+                include_one_hop_matrix=req.include_one_hop_matrix,
+            )
+        except Exception as err:
+            print(f"[Web Portal SupportSync 背景錯誤] {err}")
+
+    threading.Thread(target=_bg_worker, name="ibm-support-sync", daemon=True).start()
+    return {
+        "status": "accepted",
+        "message": "已於背景啟動 IBM Support 增量同步（支援斷點續傳與去重，不影響現有資料庫查詢）。",
+    }
 
 
 

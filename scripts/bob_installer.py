@@ -380,6 +380,62 @@ def import_database_from_source(project_dir: Path, db_source: Path) -> Dict[str,
             imported["fts5"] = True
             break
 
+    # 5. 選配：偵測並還原獨立 IBM Support 知識庫 (support_kb.sqlite3 與 support_vector_db)
+    local_kb_dir = Path.home() / ".ibm_flashsystem_kb"
+    local_kb_dir.mkdir(parents=True, exist_ok=True)
+    sup_sqlite_candidates = [
+        db_source / "support_kb" / "support_kb.sqlite3",
+        db_source / "support_kb.sqlite3",
+    ]
+    for cand in sup_sqlite_candidates:
+        if cand.is_file():
+            dst_sqlite = local_kb_dir / "support_kb.sqlite3"
+            print(f"📰 正在匯入 IBM Support 中繼資料與 FTS5：{cand} -> {dst_sqlite}")
+            _copy_path_smart(cand, dst_sqlite)
+            imported["support_sqlite"] = True
+            break
+
+    sup_vec_candidates = [
+        db_source / "support_kb" / "support_vector_db",
+        db_source / "support_vector_db",
+    ]
+    for cand in sup_vec_candidates:
+        if cand.is_dir() and any(cand.iterdir()):
+            dst_vec = local_kb_dir / "support_vector_db"
+            print(f"🧠 正在匯入 IBM Support 獨立向量庫：{cand} -> {dst_vec}")
+            if dst_vec.is_dir() and not any(dst_vec.iterdir()):
+                dst_vec.rmdir()
+            _copy_path_smart(cand, dst_vec)
+            imported["support_vector_db"] = True
+            break
+
+    # 6. 選配：偵測並還原獨立第三層 IBM Community 社群參考庫
+    comm_sqlite_candidates = [
+        db_source / "community_qa" / "community_qa.sqlite3",
+        db_source / "community_qa.sqlite3",
+    ]
+    for cand in comm_sqlite_candidates:
+        if cand.is_file():
+            dst_comm_sqlite = local_kb_dir / "community_qa.sqlite3"
+            print(f"💬 正在匯入 IBM Community 社群參考庫 SQLite：{cand} -> {dst_comm_sqlite}")
+            _copy_path_smart(cand, dst_comm_sqlite)
+            imported["community_sqlite"] = True
+            break
+
+    comm_vec_candidates = [
+        db_source / "community_qa" / "community_vector_db",
+        db_source / "community_vector_db",
+    ]
+    for cand in comm_vec_candidates:
+        if cand.is_dir() and any(cand.iterdir()):
+            dst_comm_vec = local_kb_dir / "community_vector_db"
+            print(f"💬 正在匯入 IBM Community 社群參考向量庫：{cand} -> {dst_comm_vec}")
+            if dst_comm_vec.is_dir() and not any(dst_comm_vec.iterdir()):
+                dst_comm_vec.rmdir()
+            _copy_path_smart(cand, dst_comm_vec)
+            imported["community_vector_db"] = True
+            break
+
     return imported
 
 
@@ -438,6 +494,37 @@ def export_database_bundle(source_project_dir: Path, dest_dir: Path) -> Dict[str
         exported["fts5"] = str(fts_dst)
     else:
         missing.append("raw_data/authoritative_pdfs_fts.sqlite3")
+
+    # 5. 匯出獨立 IBM Support 知識庫 (support_kb.sqlite3 與 support_vector_db，存在即一併打包)
+    local_kb_dir = Path.home() / ".ibm_flashsystem_kb"
+    sup_sqlite_src = local_kb_dir / "support_kb.sqlite3"
+    if sup_sqlite_src.is_file():
+        sup_sqlite_dst = dest_dir / "support_kb" / "support_kb.sqlite3"
+        print(f"📦 [選配] 正在匯出 IBM Support 中繼資料庫 ({sup_sqlite_src}) -> {sup_sqlite_dst} ...")
+        _copy_path_smart(sup_sqlite_src, sup_sqlite_dst)
+        exported["support_sqlite"] = str(sup_sqlite_dst)
+
+    sup_vec_src = local_kb_dir / "support_vector_db"
+    if sup_vec_src.is_dir() and any(sup_vec_src.iterdir()):
+        sup_vec_dst = dest_dir / "support_kb" / "support_vector_db"
+        print(f"📦 [選配] 正在匯出 IBM Support 獨立向量庫 ({sup_vec_src}) -> {sup_vec_dst} ...")
+        _copy_path_smart(sup_vec_src, sup_vec_dst)
+        exported["support_vector_db"] = str(sup_vec_dst)
+
+    # 6. 匯出獨立第三層 IBM Community 社群參考庫（存在即一併打包）
+    comm_sqlite_src = local_kb_dir / "community_qa.sqlite3"
+    if comm_sqlite_src.is_file():
+        comm_sqlite_dst = dest_dir / "community_qa" / "community_qa.sqlite3"
+        print(f"📦 [選配] 正在匯出 IBM Community 社群參考庫 ({comm_sqlite_src}) -> {comm_sqlite_dst} ...")
+        _copy_path_smart(comm_sqlite_src, comm_sqlite_dst)
+        exported["community_sqlite"] = str(comm_sqlite_dst)
+
+    comm_vec_src = local_kb_dir / "community_vector_db"
+    if comm_vec_src.is_dir() and any(comm_vec_src.iterdir()):
+        comm_vec_dst = dest_dir / "community_qa" / "community_vector_db"
+        print(f"📦 [選配] 正在匯出 IBM Community 社群參考向量庫 ({comm_vec_src}) -> {comm_vec_dst} ...")
+        _copy_path_smart(comm_vec_src, comm_vec_dst)
+        exported["community_vector_db"] = str(comm_vec_dst)
 
     # 順便附上一鍵雙擊安裝檔，帶到另一台 Mac 直接雙擊即可安裝
     installer_cmd = source_project_dir / "Install_FlashSystem_Bob.command"

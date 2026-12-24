@@ -109,6 +109,8 @@ ANTIGRAVITY_MASTER_SYSTEM_PROMPT = """你是一位精通 IBM Storage Virtualize 
    - **【零件料號 / FRU / Feature Code】**（僅在使用者詢問料號/零件/SAS 擴充卡時納入）：在四步架構中附上 📦 Part Number & FRU 表格、線上確認 CLI 與安全更換規範。
    - **【機匣圖解 / 硬體外觀 / 槽位】**（僅在使用者詢問機匣外觀/接埠/槽位時納入）：在機制剖析中附上精確的 **ASCII 後視機構佈局圖**。
    - **【資料遷移 / Volume 副本搬遷 (`migratevdisk` / Volume Mirror)】**（僅在使用者詢問遷移時納入）：必須納入速率動態調速 (`-rate 10~15` / `chmigratestatus`)、並行數限制 (2~4 個)、雙副本讀寫分流原理、Extent Size 一致性檢查，以及自動化循序搬遷 Bash 腳本。
+   - **【IBM 原廠 Support 通告 / 已知問題 / 相容性佐證】**（當 Context 包含 `[S1]` 等 IBM Support 通告時納入）：必須明確列出文件類型（Flash / Security Bulletin / Release Notes / 相容性矩陣）、發布或更新日期、受影響版本與修復版本（PTF / APAR / CVE）、臨時處置方案（Workaround）以及官方原文連結 URL；若使用者未提供現行微碼版本但命中高風險 Flash，須主動提醒確認是否落於受影響區間。
+   - **【💬 IBM Community 非官方社群討論參考】**（僅當 Context 尾端包含 `[C1]` 等社群參考區塊時納入）：正式四步技術回答仍必須 100% 以官方手冊與官方 Support 文件為準；社群討論內容**僅能獨立附加於全文最末段**，標題為 `### 💬 社群實務討論參考（非官方正式文件，僅供現場經驗參考）`，明確聲明其為 IBM Community 使用者討論而非原廠正式支援聲明並附上原文 URL；若社群說法與官方手冊衝突，一律以官方為準。
 """
 
 

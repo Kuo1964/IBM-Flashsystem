@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#080c16">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="FlashSystem Admin">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" type="image/svg+xml" href="/app-icon.svg">
+    <title>IBM FlashSystem 系統管理控制台 · Admin Console</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #080c16;
+            --sidebar-bg: #0d1322;
+            --card-bg: rgba(18, 26, 44, 0.9);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --card-border-glow: rgba(0, 242, 254, 0.35);
+            --primary-accent: #00f2fe;
+            --secondary-accent: #4facfe;
+            --admin-accent: #f59e0b;
+            --success-color: #34d399;
+            --warning-color: #fbbf24;
+            --danger-color: #f87171;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --input-bg: #0f172a;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            background-color: var(--bg-color);
+            background-image:
+                radial-gradient(at 0% 0%, rgba(245, 158, 11, 0.08) 0px, transparent 42%),
+                radial-gradient(at 100% 100%, rgba(0, 242, 254, 0.08) 0px, transparent 42%);
+            color: var(--text-main);
+            height: 100vh;
+            height: 100dvh;
+            display: flex;
+            overflow: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 側邊導覽列（電腦固定 / 手機滑出抽屜） */
+        .admin-sidebar {
+            width: 272px;
+            background: var(--sidebar-bg);
+            border-right: 1px solid var(--card-border);
+            display: flex;
+            flex-direction: column;
+            padding: 1.25rem;
+            z-index: 60;
+            flex-shrink: 0;
+        }
+
+        .sidebar-header {
+            padding-bottom: 1rem;
+            border-bottom: 1px solid var(--card-border);
+            margin-bottom: 1rem;
+        }
+
+        .sidebar-header-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+
+        .admin-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.25rem 0.7rem;
+            border-radius: 999px;
+            background: rgba(245, 158, 11, 0.14);
+            border: 1px solid rgba(245, 158, 11, 0.4);
+            color: var(--admin-accent);
+            font-size: 0.74rem;
+            font-weight: 700;
+            margin-bottom: 0.45rem;
+        }
+
+        .brand-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.2rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #fff, var(--primary-accent));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .admin-profile {
+            padding: 0.7rem 0.85rem;
+            border-radius: 10px;
+            background: rgba(245, 158, 11, 0.07);
+            border: 1px solid rgba(245, 158, 11, 0.24);
+            margin-bottom: 1rem;
+            font-size: 0.82rem;
+        }
+
+        .nav-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.45rem;
+            flex: 1;
+        }
+
+        .nav-item {
+            width: 100%;
+            text-align: left;
+            padding: 0.72rem 0.9rem;
+            border-radius: 10px;
+            border: 1px solid transparent;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 0.88rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            transition: all 0.2s;
+        }
+
+        .nav-item:hover {
+            background: rgba(255, 255, 255, 0.05);
+            color: var(--text-main);
+        }
+
+        .nav-item.active {
+            background: rgba(0, 242, 254, 0.12);
+            border-color: rgba(0, 242, 254, 0.35);
+            color: var(--primary-accent);
+        }
+
+        .badge-count {
+            background: #ef4444;
+            color: #fff;
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 0.1rem 0.5rem;
+            border-radius: 999px;
+            display: none;
+        }
+
+        .sidebar-footer {
+            padding-top: 1rem;
+            border-top: 1px solid var(--card-border);
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .btn-outline, .btn-primary, .btn-danger, .btn-warn, .btn-success {
+            border-radius: 8px;
+            padding: 0.6rem 0.95rem;
+            font-size: 0.84rem;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.4rem;
+            transition: all 0.2s;
+            border: 1px solid transparent;
+        }
+
+        .btn-outline {
+            background: rgba(255, 255, 255, 0.06);
+            border-color: var(--card-border);
+            color: var(--text-main);
+        }
+        .btn-outline:hover { background: rgba(255, 255, 255, 0.12); }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--secondary-accent), var(--primary-accent));
+            color: #080c16;
+            font-weight: 700;
+        }
+
+        .btn-success {
+            background: rgba(16, 185, 129, 0.2);
+            border-color: rgba(16, 185, 129, 0.45);
+            color: var(--success-color);
+        }
+
+        .btn-danger {
+            background: rgba(239, 68, 68, 0.2);
+            border-color: rgba(239, 68, 68, 0.45);
+            color: var(--danger-color);
+        }
+
+        .btn-warn {
+            background: rgba(245, 158, 11, 0.2);
+            border-color: rgba(245, 158, 11, 0.45);
+            color: var(--warning-color);
+        }
+
+        /* 主工作區 */
+        .admin-main {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+        }
+
+        .top-header {
+            padding: 1rem 1.5rem;
+            background: rgba(13, 19, 34, 0.85);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--card-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+        }
+
+        .top-header-left {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            min-width: 0;
+        }
+
+        .top-header h1 {
+            font-size: 1.12rem;
+            font-weight: 700;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .top-header p {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+        }
+
+        .device-pill {
+            padding: 0.2rem 0.6rem;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 600;
+            background: rgba(0, 242, 254, 0.1);
+            border: 1px solid rgba(0, 242, 254, 0.3);
+            color: var(--primary-accent);
+            white-space: nowrap;
+        }
+
+        .content-scroll {
+            flex: 1;
+            overflow-y: auto;
+            padding: 1.5rem;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .section-panel {
+            display: none;
+            max-width: 1040px;
+            margin: 0 auto;
+            flex-direction: column;
+            gap: 1.1rem;
+        }
+        .section-panel.active { display: flex; }
+
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 14px;
+            padding: 1.25rem;
+        }
+
+        .card-title {
+            font-size: 1rem;
+            font-weight: 700;
+            color: var(--primary-accent);
+            margin-bottom: 0.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+            gap: 0.9rem;
+        }
+
+        .stat-box {
+            background: rgba(15, 23, 42, 0.75);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            padding: 1rem;
+        }
+
+        .stat-label { font-size: 0.76rem; color: var(--text-muted); margin-bottom: 0.35rem; }
+        .stat-value { font-family: 'Outfit', sans-serif; font-size: 1.5rem; font-weight: 800; color: #fff; }
+
+        .filter-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-bottom: 0.9rem;
+        }
+
+        .filter-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--card-border);
+            color: var(--text-muted);
+            border-radius: 8px;
+            padding: 0.45rem 0.85rem;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .filter-btn.active {
+            background: rgba(0, 242, 254, 0.16);
+            border-color: var(--primary-accent);
+            color: #fff;
+        }
+
+        .user-card {
+            background: rgba(15, 23, 42, 0.75);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 0.9rem 1rem;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.75rem;
+            margin-bottom: 0.65rem;
+        }
+
+        .status-pill {
+            display: inline-block;
+            padding: 0.15rem 0.5rem;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 600;
+        }
+        .status-pending { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
+        .status-approved { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
+        .status-rejected { background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+        .status-disabled { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.4); }
+
+        .action-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+        }
+
+        .btn-mini {
+            padding: 0.38rem 0.68rem;
+            font-size: 0.76rem;
+            border-radius: 6px;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 0.75rem;
+        }
+
+        .field-label {
+            display: block;
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-bottom: 0.35rem;
+        }
+
+        .field-input {
+            width: 100%;
+            background: var(--input-bg);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 8px;
+            padding: 0.65rem 0.85rem;
+            color: #fff;
+            font-size: 0.9rem;
+            outline: none;
+        }
+
+        .field-input:focus { border-color: var(--primary-accent); }
+
+        .msg-banner {
+            display: none;
+            margin-top: 0.75rem;
+            padding: 0.65rem 0.85rem;
+            border-radius: 8px;
+            font-size: 0.82rem;
+            line-height: 1.45;
+        }
+        .msg-banner.ok { display: block; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.4); color: var(--success-color); }
+        .msg-banner.err { display: block; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.4); color: var(--danger-color); }
+
+        .audit-item {
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 0.75rem 0.95rem;
+            margin-bottom: 0.55rem;
+            font-size: 0.83rem;
+            line-height: 1.5;
+        }
+
+        /* 認證遮罩（僅管理員可進入） */
+        .auth-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(8, 12, 22, 0.94);
+            backdrop-filter: blur(12px);
+            z-index: 9999;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+
+        .auth-card {
+            background: rgba(18, 26, 44, 0.96);
+            border: 1px solid rgba(245, 158, 11, 0.45);
+            border-radius: 16px;
+            padding: 1.75rem;
+            max-width: 420px;
+            width: 100%;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+        }
+
+        /* 手機抽屜控制元件 */
+        .mobile-only-btn { display: none; }
+
+        .drawer-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(2, 6, 15, 0.72);
+            backdrop-filter: blur(4px);
+            z-index: 50;
+        }
+        .drawer-backdrop.open { display: block; }
+
+        .icon-btn {
+            width: 40px;
+            height: 40px;
+            min-width: 40px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid var(--card-border);
+            color: #fff;
+            font-size: 1.15rem;
+            cursor: pointer;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* ===== 手機專屬樣式 ===== */
+        html[data-device="mobile"] .mobile-only-btn { display: inline-flex; }
+
+        html[data-device="mobile"] .admin-sidebar {
+            position: fixed;
+            top: 0; left: 0; bottom: 0;
+            width: min(84vw, 300px);
+            height: 100vh;
+            height: 100dvh;
+            transform: translateX(-105%);
+            transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+            padding-top: max(1rem, env(safe-area-inset-top));
+            padding-bottom: max(1rem, env(safe-area-inset-bottom));
+            box-shadow: 12px 0 36px rgba(0, 0, 0, 0.65);
+            overflow-y: auto;
+        }
+        html[data-device="mobile"] .admin-sidebar.drawer-open { transform: translateX(0); }
+
+        html[data-device="mobile"] .top-header {
+            padding: max(0.65rem, env(safe-area-inset-top)) 0.85rem 0.65rem 0.85rem;
+        }
+        html[data-device="mobile"] .top-header p { display: none; }
+        html[data-device="mobile"] .content-scroll {
+            padding: 0.9rem 0.75rem max(1.25rem, env(safe-area-inset-bottom)) 0.75rem;
+        }
+        html[data-device="mobile"] .card { padding: 1rem; }
+        html[data-device="mobile"] .field-input { font-size: 16px; min-height: 44px; }
+        html[data-device="mobile"] .btn-outline,
+        html[data-device="mobile"] .btn-primary,
+        html[data-device="mobile"] .nav-item { min-height: 44px; }
+        html[data-device="mobile"] .user-card { flex-direction: column; align-items: stretch; }
+        html[data-device="mobile"] .action-group {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            width: 100%;
+        }
+        html[data-device="mobile"] .btn-mini { min-height: 40px; }
+    </style>
+</head>
+<body>
+    <div id="drawerBackdrop" class="drawer-backdrop" onclick="closeAdminDrawer()"></div>
+
+    <!-- 管理者專屬側邊欄 -->
+    <aside class="admin-sidebar" id="adminSidebar">
+        <div class="sidebar-header">
+            <div class="sidebar-header-top">
+                <div class="admin-badge">🛡️ ADMIN CONSOLE</div>
+                <button type="button" class="mobile-only-btn icon-btn" onclick="closeAdminDrawer()" aria-label="關閉選單">✕</button>
+            </div>
+            <div class="brand-title">FlashSystem 管理後台</div>
+        </div>
+
+        <div id="adminProfileBox" class="admin-profile">載入管理員身分中...</div>
+
+        <nav class="nav-list">
+            <button type="button" class="nav-item active" data-section="users" onclick="switchSection('users')">
+                <span>👥 帳號審核與開立</span>
+                <span id="navPendingBadge" class="badge-count">0</span>
+            </button>
+            <button type="button" class="nav-item" data-section="keys" onclick="switchSection('keys')">
+                <span>⚙️ API Key 設定 (BYOK)</span>
+            </button>
+            <button type="button" class="nav-item" data-section="audit" onclick="switchSection('audit')">
+                <span>📜 安全審計日誌</span>
+            </button>
+            <button type="button" class="nav-item" data-section="system" onclick="switchSection('system')">
+                <span>📊 系統狀態與快取</span>
+            </button>
+        </nav>
+
+        <div class="sidebar-footer">
+            <a href="/?view=chat" class="btn-outline">💬 切換至技術諮詢模式</a>
+            <button type="button" class="btn-danger" onclick="adminLogout()">🚪 登出</button>
+        </div>
+    </aside>
+
+    <!-- 主工作區 -->
+    <main class="admin-main">
+        <header class="top-header">
+            <div class="top-header-left">
+                <button type="button" class="mobile-only-btn icon-btn" onclick="openAdminDrawer()" aria-label="開啟選單">☰</button>
+                <div>
+                    <h1 id="sectionHeading">👥 帳號審核與開立管理</h1>
+                    <p>獨立管理者工作區 · 一般使用者無法檢視或存取此介面</p>
+                </div>
+            </div>
+            <span id="deviceModeBadge" class="device-pill">偵測中...</span>
+        </header>
+
+        <div class="content-scroll">
+            <!-- 區塊 1：帳號審核與開立 -->
+            <section id="sec-users" class="section-panel active">
+                <div class="stats-grid">
+                    <div class="stat-box">
+                        <div class="stat-label">待審核帳號</div>
+                        <div class="stat-value" id="statPendingUsers" style="color: var(--warning-color);">0</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-label">已啟用帳號</div>
+                        <div class="stat-value" id="statApprovedUsers" style="color: var(--success-color);">0</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-label">總帳號數量</div>
+                        <div class="stat-value" id="statTotalUsers">0</div>
+                    </div>
+                </div>
+
+                <!-- 管理員直接開立新帳號（取代前台公開申請） -->
+                <div class="card">
+                    <div class="card-title">
+                        <span>➕ 開立新使用者帳號（管理員專屬）</span>
+                    </div>
+                    <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.85rem;">
+                        一般使用者前台已隱藏註冊申請功能。管理員可直接在此為同仁建立帳號並自動核准啟用。
+                    </p>
+                    <form id="createUserForm" onsubmit="adminCreateUser(event)">
+                        <div class="form-grid">
+                            <div>
+                                <label class="field-label">帳號 / 工號 *</label>
+                                <input id="newUsername" class="field-input" type="text" placeholder="例如：eric" maxlength="40" required>
+                            </div>
+                            <div>
+                                <label class="field-label">姓名 / 顯示名稱</label>
+                                <input id="newDisplayName" class="field-input" type="text" placeholder="例如：Eric Chen" maxlength="40">
+                            </div>
+                            <div>
+                                <label class="field-label">初始密碼（至少 8 碼）*</label>
+                                <input id="newPassword" class="field-input" type="password" placeholder="請設定初始密碼" minlength="8" maxlength="64" required>
+                            </div>
+                            <div>
+                                <label class="field-label">備註 / 部門</label>
+                                <input id="newReason" class="field-input" type="text" placeholder="例如：儲存技術支援部" maxlength="120">
+                            </div>
+                        </div>
+                        <div style="margin-top: 0.85rem; display: flex; justify-content: flex-end;">
+                            <button type="submit" class="btn-primary">✅ 建立並立即啟用帳號</button>
+                        </div>
+                    </form>
+                    <div id="createUserMsg" class="msg-banner"></div>
+                </div>
+
+                <!-- 帳號清單與審核 -->
+                <div class="card">
+                    <div class="card-title">
+                        <span>🛡️ 使用者帳號清單與審核</span>
+                        <button type="button" class="btn-outline btn-mini" onclick="loadUsers()">🔄 重新整理</button>
+                    </div>
+                    <div class="filter-bar">
+                        <button type="button" class="filter-btn active" data-filter="all" onclick="setUserFilter('all')">全部帳號</button>
+                        <button type="button" class="filter-btn" data-filter="pending" onclick="setUserFilter('pending')">⏳ 待審核 (<span id="filterPendingCount">0</span>)</button>
+                        <button type="button" class="filter-btn" data-filter="rejected" onclick="setUserFilter('rejected')">❌ 已拒絕</button>
+                    </div>
+                    <div id="usersListContainer">載入中...</div>
+                </div>
+            </section>
+
+            <!-- 區塊 2：API Key 設定 -->
+            <section id="sec-keys" class="section-panel">
+                <div class="card">
+                    <div class="card-title">⚙️ 自備大語言模型 API Key (BYOK)</div>
+                    <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 1rem;">
+                        動態切換主力推論模型與更新 API Key，儲存後立即生效並安全持久化於本機環境。
+                    </p>
+                    <div style="display: flex; flex-direction: column; gap: 0.9rem; max-width: 560px;">
+                        <div>
+                            <label class="field-label">當前主力模型 (Provider)</label>
+                            <select id="keyProviderSelect" class="field-input" onchange="updateKeyMaskedTip()">
+                                <option value="gemini">Google Gemini（推薦：超大 Context Window）</option>
+                                <option value="openai">OpenAI（GPT-4o / GPT-4o-mini）</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label id="keyInputLabel" class="field-label">Google Gemini API Key</label>
+                            <input id="keyInputValue" type="password" class="field-input" placeholder="請貼上新的 API Key（若僅切換模型可留空）">
+                            <div id="currentMaskedTip" style="font-size: 0.76rem; color: var(--text-muted); margin-top: 0.35rem;"></div>
+                        </div>
+                        <div>
+                            <button type="button" class="btn-primary" onclick="saveKeySettings()">💾 儲存並套用設定</button>
+                        </div>
+                    </div>
+                    <div id="keySaveMsg" class="msg-banner"></div>
+                </div>
+            </section>
+
+            <!-- 區塊 3：安全審計日誌 -->
+            <section id="sec-audit" class="section-panel">
+                <div class="card">
+                    <div class="card-title">
+                        <span>📜 認證與帳號審核安全審計日誌</span>
+                        <button type="button" class="btn-outline btn-mini" onclick="loadAuditLogs()">🔄 重新載入</button>
+                    </div>
+                    <div id="auditLogsContainer">載入中...</div>
+                </div>
+            </section>
+
+            <!-- 區塊 4：系統狀態與快取 -->
+            <section id="sec-system" class="section-panel">
+                <div class="stats-grid">
+                    <div class="stat-box">
+                        <div class="stat-label">已索引官方 PDF 手冊</div>
+                        <div class="stat-value" id="sysPdfCount">--</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-label">向量切片總數</div>
+                        <div class="stat-value" id="sysChunkCount">--</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-label">目前啟用 LLM Provider</div>
+                        <div class="stat-value" id="sysActiveProvider" style="font-size: 1.15rem; color: var(--primary-accent);">--</div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-title">🧹 語意快取管理</div>
+                    <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.9rem;">
+                        當知識庫剛更新或需要強制重新檢索最新手冊切片時，可手動清空系統語意快取。
+                    </p>
+                    <button type="button" class="btn-warn" onclick="clearSystemCache()">🧹 立即清空語意快取</button>
+                    <div id="cacheMsg" class="msg-banner"></div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- 管理員專屬登入 / 權限驗證遮罩 -->
+    <div id="adminAuthOverlay" class="auth-overlay">
+        <div class="auth-card">
+            <div style="text-align: center; margin-bottom: 1.25rem;">
+                <div style="font-size: 2rem; margin-bottom: 0.4rem;">🛡️</div>
+                <h2 style="font-family: 'Outfit', sans-serif; color: var(--admin-accent); font-size: 1.25rem;">系統管理控制台驗證</h2>
+                <p id="adminAuthSubtitle" style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.35rem;">
+                    僅限系統管理員（ADMIN）登入操作
+                </p>
+            </div>
+            <form id="adminLoginForm" onsubmit="submitAdminLogin(event)">
+                <div style="margin-bottom: 0.7rem;">
+                    <input id="adminUsernameInput" type="text" class="field-input" placeholder="管理員帳號" required>
+                </div>
+                <div style="margin-bottom: 0.85rem;">
+                    <input id="adminPasswordInput" type="password" class="field-input" placeholder="管理員密碼" required>
+                </div>
+                <button type="submit" class="btn-primary" style="width: 100%; min-height: 44px;">登入管理後台</button>
+            </form>
+            <div id="adminAuthErr" class="msg-banner"></div>
+            <div style="margin-top: 1rem; text-align: center;">
+                <a href="/" style="color: var(--primary-accent); font-size: 0.82rem; text-decoration: none;">← 返回一般使用者技術諮詢前台</a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let authToken = localStorage.getItem('flashsystem_auth_token') || null;
+        let currentUser = null;
+        let usersCache = [];
+        let currentFilter = 'all';
+        let keyStatusCache = {};
+
+        // ===== 自動電腦/手機偵測 =====
+        function detectDeviceMode() {
+            const width = window.innerWidth;
+            const ua = navigator.userAgent || '';
+            const isMobileUA = /Android|webOS|iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+            const isCoarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+            if (width <= 768 || (isMobileUA && width <= 900) || (isCoarsePointer && width <= 820)) {
+                return 'mobile';
+            }
+            return 'desktop';
+        }
+
+        function applyDeviceMode() {
+            const mode = detectDeviceMode();
+            document.documentElement.dataset.device = mode;
+            if (mode === 'desktop') closeAdminDrawer();
+            const badge = document.getElementById('deviceModeBadge');
+            if (badge) {
+                badge.textContent = mode === 'mobile'
+                    ? `📱 手機管理 (${window.innerWidth}px)`
+                    : `💻 電腦管理 (${window.innerWidth}px)`;
+            }
+        }
+
+        function openAdminDrawer() {
+            document.getElementById('adminSidebar')?.classList.add('drawer-open');
+            document.getElementById('drawerBackdrop')?.classList.add('open');
+        }
+
+        function closeAdminDrawer() {
+            document.getElementById('adminSidebar')?.classList.remove('drawer-open');
+            document.getElementById('drawerBackdrop')?.classList.remove('open');
+        }
+
+        window.addEventListener('resize', applyDeviceMode);
+        window.addEventListener('orientationchange', () => setTimeout(applyDeviceMode, 120));
+
+        function escapeHtml(str) {
+            return String(str ?? '').replace(/[&<>"'`=\/]/g, s => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;',
+                "'": '&#39;', '/': '&#x2F;', '`': '&#x60;', '=': '&#x3D;'
+            }[s]));
+        }
+
+        function showBanner(id, text, isOk) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.textContent = text;
+            el.className = 'msg-banner ' + (isOk ? 'ok' : 'err');
+        }
+
+        // ===== 權限檢查（未登入或非管理員統一導回單一入口 /） =====
+        async function verifyAdminSession() {
+            if (!authToken) {
+                window.location.replace('/');
+                return;
+            }
+            try {
+                const res = await fetch('/api/auth/me', {
+                    headers: { 'Authorization': 'Bearer ' + authToken }
+                });
+                if (!res.ok) {
+                    localStorage.removeItem('flashsystem_auth_token');
+                    authToken = null;
+                    window.location.replace('/');
+                    return;
+                }
+                const data = await res.json();
+                currentUser = data.user;
+                if (currentUser.role !== 'admin') {
+                    // 非管理員一律導回一般使用者介面
+                    window.location.replace('/');
+                    return;
+                }
+                document.getElementById('adminAuthOverlay').style.display = 'none';
+                renderAdminProfile();
+                await Promise.all([loadUsers(), loadKeySettings(), loadSystemStats()]);
+            } catch (e) {
+                showAdminAuth('無法連線至伺服器，請稍後重試。');
+            }
+        }
+
+        function showAdminAuth(errMsg) {
+            document.getElementById('adminAuthOverlay').style.display = 'flex';
+            const errEl = document.getElementById('adminAuthErr');
+            if (errMsg) {
+                showBanner('adminAuthErr', errMsg, false);
+            } else if (errEl) {
+                errEl.className = 'msg-banner';
+            }
+        }
+
+        async function submitAdminLogin(e) {
+            e.preventDefault();
+            const username = document.getElementById('adminUsernameInput').value.trim();
+            const password = document.getElementById('adminPasswordInput').value;
+            try {
+                const res = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.token) {
+                    showBanner('adminAuthErr', data.detail || '登入失敗，請確認帳號與密碼', false);
+                    return;
+                }
+                if (!data.user || data.user.role !== 'admin') {
+                    showBanner('adminAuthErr', '此帳號為一般使用者，不具備管理員權限，請改從一般使用者前台登入。', false);
+                    return;
+                }
+                authToken = data.token;
+                currentUser = data.user;
+                localStorage.setItem('flashsystem_auth_token', authToken);
+                document.getElementById('adminAuthOverlay').style.display = 'none';
+                renderAdminProfile();
+                await Promise.all([loadUsers(), loadKeySettings(), loadSystemStats()]);
+            } catch (err) {
+                showBanner('adminAuthErr', '網路連線異常，請稍後再試', false);
+            }
+        }
+
+        function renderAdminProfile() {
+            const box = document.getElementById('adminProfileBox');
+            if (!box || !currentUser) return;
+            box.innerHTML = `
+                <div style="font-weight: 700; color: #fff;">${escapeHtml(currentUser.display_name || currentUser.username)}</div>
+                <div style="font-size: 0.72rem; color: var(--admin-accent); margin-top: 0.15rem;">ADMIN · 最高管理員 (${escapeHtml(currentUser.username)})</div>
+            `;
+        }
+
+        function adminLogout() {
+            localStorage.removeItem('flashsystem_auth_token');
+            authToken = null;
+            currentUser = null;
+            window.location.replace('/');
+        }
+
+        // ===== 分頁切換 =====
+        const SECTION_TITLES = {
+            users: '👥 帳號審核與開立管理',
+            keys: '⚙️ API Key 與模型設定 (BYOK)',
+            audit: '📜 安全審計日誌',
+            system: '📊 系統狀態與語意快取'
+        };
+
+        function switchSection(name) {
+            closeAdminDrawer();
+            document.querySelectorAll('.nav-item').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.section === name);
+            });
+            document.querySelectorAll('.section-panel').forEach(sec => {
+                sec.classList.toggle('active', sec.id === 'sec-' + name);
+            });
+            document.getElementById('sectionHeading').textContent = SECTION_TITLES[name] || '管理控制台';
+            if (name === 'users') loadUsers();
+            if (name === 'keys') loadKeySettings();
+            if (name === 'audit') loadAuditLogs();
+            if (name === 'system') loadSystemStats();
+        }
+
+        // ===== 帳號管理 =====
+        async function loadUsers() {
+            const container = document.getElementById('usersListContainer');
+            try {
+                const res = await fetch('/api/admin/users', {
+                    headers: { 'Authorization': 'Bearer ' + authToken }
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    container.innerHTML = `<div style="color: var(--danger-color);">${escapeHtml(data.detail || '讀取失敗')}</div>`;
+                    return;
+                }
+                usersCache = data.users || [];
+                const pendingCount = usersCache.filter(u => u.status === 'pending').length;
+                const approvedCount = usersCache.filter(u => u.status === 'approved').length;
+
+                document.getElementById('statPendingUsers').textContent = pendingCount;
+                document.getElementById('statApprovedUsers').textContent = approvedCount;
+                document.getElementById('statTotalUsers').textContent = usersCache.length;
+                document.getElementById('filterPendingCount').textContent = pendingCount;
+
+                const navBadge = document.getElementById('navPendingBadge');
+                if (navBadge) {
+                    navBadge.textContent = pendingCount;
+                    navBadge.style.display = pendingCount > 0 ? 'inline-block' : 'none';
+                }
+                renderUsersList();
+            } catch (e) {
+                container.innerHTML = '<div style="color: var(--danger-color);">網路連線錯誤</div>';
+            }
+        }
+
+        function setUserFilter(f) {
+            currentFilter = f;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.filter === f);
+            });
+            renderUsersList();
+        }
+
+        function renderUsersList() {
+            const container = document.getElementById('usersListContainer');
+            let list = usersCache;
+            if (currentFilter === 'pending') list = usersCache.filter(u => u.status === 'pending');
+            if (currentFilter === 'rejected') list = usersCache.filter(u => u.status === 'rejected');
+
+            if (!list.length) {
+                container.innerHTML = '<div style="text-align:center; padding: 1.5rem; color: var(--text-muted);">目前無符合條件的帳號紀錄。</div>';
+                return;
+            }
+
+            const statusLabels = {
+                pending: '<span class="status-pill status-pending">待審核</span>',
+                approved: '<span class="status-pill status-approved">已啟用</span>',
+                rejected: '<span class="status-pill status-rejected">已拒絕</span>',
+                disabled: '<span class="status-pill status-disabled">已停權</span>'
+            };
+
+            container.innerHTML = list.map(u => {
+                const btns = [];
+                if (!u.is_primary_admin) {
+                    if (u.status === 'pending' || u.status === 'rejected') {
+                        btns.push(`<button class="btn-success btn-mini" onclick="approveUser(${u.user_id}, '${escapeHtml(u.username)}')">✅ 核准</button>`);
+                    }
+                    if (u.status === 'pending') {
+                        btns.push(`<button class="btn-danger btn-mini" onclick="rejectUser(${u.user_id}, '${escapeHtml(u.username)}')">❌ 拒絕</button>`);
+                    }
+                    if (u.status === 'approved') {
+                        btns.push(`<button class="btn-warn btn-mini" onclick="toggleUserStatus(${u.user_id}, 'disabled', '${escapeHtml(u.username)}')">🚫 停權</button>`);
+                    }
+                    if (u.status === 'disabled') {
+                        btns.push(`<button class="btn-success btn-mini" onclick="toggleUserStatus(${u.user_id}, 'approved', '${escapeHtml(u.username)}')">🔓 啟用</button>`);
+                    }
+                    btns.push(`<button class="btn-outline btn-mini" onclick="resetUserPwd(${u.user_id}, '${escapeHtml(u.username)}')">🔑 重設密碼</button>`);
+                    btns.push(`<button class="btn-danger btn-mini" onclick="deleteUser(${u.user_id}, '${escapeHtml(u.username)}')">🗑️ 刪除</button>`);
+                } else {
+                    btns.push('<span style="font-size: 0.76rem; color: var(--admin-accent);">受保護最高管理員</span>');
+                }
+
+                return `
+                    <div class="user-card">
+                        <div style="min-width: 220px; flex: 1;">
+                            <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                                <strong>${escapeHtml(u.username)}</strong>
+                                <span style="font-size:0.8rem; color:var(--text-muted);">${escapeHtml(u.display_name || '')}</span>
+                                ${statusLabels[u.status] || escapeHtml(u.status)}
+                                ${u.role === 'admin' ? '<span class="status-pill" style="background:rgba(245,158,11,0.18);color:#fbbf24;border:1px solid rgba(245,158,11,0.4);">ADMIN</span>' : ''}
+                            </div>
+                            <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.35rem;">
+                                備註：${escapeHtml(u.apply_reason || '（無）')} · 建立：${escapeHtml(u.created_at || '')}
+                            </div>
+                        </div>
+                        <div class="action-group">${btns.join('')}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function adminCreateUser(e) {
+            e.preventDefault();
+            const username = document.getElementById('newUsername').value.trim();
+            const display_name = document.getElementById('newDisplayName').value.trim();
+            const password = document.getElementById('newPassword').value;
+            const apply_reason = document.getElementById('newReason').value.trim() || '由管理員於後台直接開立';
+            try {
+                // 1. 建立帳號
+                const regRes = await fetch('/api/auth/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password, display_name, apply_reason })
+                });
+                const regData = await regRes.json();
+                if (!regRes.ok) {
+                    showBanner('createUserMsg', regData.detail || '開立帳號失敗', false);
+                    return;
+                }
+                // 2. 立即自動核准啟用
+                const newId = regData.user && regData.user.user_id;
+                if (newId) {
+                    await fetch(`/api/admin/users/${newId}/approve`, {
+                        method: 'POST',
+                        headers: { 'Authorization': 'Bearer ' + authToken }
+                    });
+                }
+                document.getElementById('createUserForm').reset();
+                showBanner('createUserMsg', `✅ 帳號「${username}」已建立並自動核准啟用！`, true);
+                await loadUsers();
+            } catch (err) {
+                showBanner('createUserMsg', '網路異常，無法開立帳號', false);
+            }
+        }
+
+        async function approveUser(id, name) {
+            if (!confirm(`確定要核准帳號「${name}」嗎？`)) return;
+            await fetch(`/api/admin/users/${id}/approve`, { method: 'POST', headers: { 'Authorization': 'Bearer ' + authToken } });
+            await loadUsers();
+        }
+
+        async function rejectUser(id, name) {
+            const reason = prompt(`請輸入拒絕「${name}」的原因（選填）：`, '不符合使用資格');
+            if (reason === null) return;
+            await fetch(`/api/admin/users/${id}/reject`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken },
+                body: JSON.stringify({ reason })
+            });
+            await loadUsers();
+        }
+
+        async function toggleUserStatus(id, status, name) {
+            const label = status === 'disabled' ? '停權' : '恢復啟用';
+            if (!confirm(`確定要將帳號「${name}」${label}嗎？`)) return;
+            await fetch(`/api/admin/users/${id}/status`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken },
+                body: JSON.stringify({ status })
+            });
+            await loadUsers();
+        }
+
+        async function resetUserPwd(id, name) {
+            const new_password = prompt(`請為帳號「${name}」輸入新密碼（至少 8 碼）：`);
+            if (!new_password) return;
+            if (new_password.length < 8) { alert('密碼至少需要 8 個字元'); return; }
+            const res = await fetch(`/api/admin/users/${id}/reset-password`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken },
+                body: JSON.stringify({ new_password })
+            });
+            const data = await res.json();
+            alert(res.ok ? `✅ 已重設「${name}」的密碼並撤銷舊登入憑證。` : (data.detail || '重設失敗'));
+        }
+
+        async function deleteUser(id, name) {
+            if (!confirm(`⚠️ 確定要永久刪除帳號「${name}」？此操作無法復原。`)) return;
+            await fetch(`/api/admin/users/${id}`, { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + authToken } });
+            await loadUsers();
+        }
+
+        // ===== API Key 設定 =====
+        async function loadKeySettings() {
+            try {
+                const res = await fetch('/api/settings/keys', {
+                    headers: { 'Authorization': 'Bearer ' + authToken }
+                });
+                if (!res.ok) return;
+                keyStatusCache = await res.json();
+                const sel = document.getElementById('keyProviderSelect');
+                if (sel && keyStatusCache.active_provider) {
+                    sel.value = keyStatusCache.active_provider;
+                }
+                const sysProv = document.getElementById('sysActiveProvider');
+                if (sysProv) sysProv.textContent = (keyStatusCache.active_provider || 'gemini').toUpperCase();
+                updateKeyMaskedTip();
+            } catch (e) {}
+        }
+
+        function updateKeyMaskedTip() {
+            const p = document.getElementById('keyProviderSelect').value;
+            document.getElementById('keyInputLabel').textContent = p === 'gemini' ? 'Google Gemini API Key' : 'OpenAI API Key';
+            const masked = p === 'gemini' ? keyStatusCache.gemini_masked : keyStatusCache.openai_masked;
+            document.getElementById('currentMaskedTip').textContent = masked ? `目前儲存狀態：${masked}` : '目前尚未設定此模型金鑰';
+        }
+
+        async function saveKeySettings() {
+            const provider = document.getElementById('keyProviderSelect').value;
+            const api_key = document.getElementById('keyInputValue').value.trim();
+            try {
+                const res = await fetch('/api/settings/keys', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken },
+                    body: JSON.stringify({ provider, api_key, set_active: true })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    document.getElementById('keyInputValue').value = '';
+                    showBanner('keySaveMsg', '✅ ' + (data.message || '設定已更新'), true);
+                    await loadKeySettings();
+                } else {
+                    showBanner('keySaveMsg', data.detail || '更新失敗', false);
+                }
+            } catch (e) {
+                showBanner('keySaveMsg', '網路異常，無法儲存設定', false);
+            }
+        }
+
+        // ===== 安全審計日誌 =====
+        async function loadAuditLogs() {
+            const container = document.getElementById('auditLogsContainer');
+            container.innerHTML = '載入中...';
+            try {
+                const res = await fetch('/api/admin/audit-logs?limit=100', {
+                    headers: { 'Authorization': 'Bearer ' + authToken }
+                });
+                const data = await res.json();
+                const logs = data.logs || [];
+                if (!logs.length) {
+                    container.innerHTML = '<div style="text-align:center; padding:1.5rem; color:var(--text-muted);">尚無安全審計紀錄。</div>';
+                    return;
+                }
+                container.innerHTML = logs.map(l => `
+                    <div class="audit-item">
+                        <div style="display:flex; justify-content:space-between; gap:0.5rem; flex-wrap:wrap;">
+                            <strong style="color: var(--primary-accent);">${escapeHtml(l.action)}</strong>
+                            <span style="font-size:0.74rem; color:var(--text-muted);">${escapeHtml(l.created_at)}</span>
+                        </div>
+                        <div style="font-size:0.78rem; color:var(--text-muted); margin-top:0.2rem;">
+                            執行者：${escapeHtml(l.actor_username || '-')} → 目標：${escapeHtml(l.target_username || '-')}
+                        </div>
+                        ${l.detail ? `<div style="margin-top:0.25rem; color:#e2e8f0;">${escapeHtml(l.detail)}</div>` : ''}
+                    </div>
+                `).join('');
+            } catch (e) {
+                container.innerHTML = '<div style="color: var(--danger-color);">讀取審計日誌失敗</div>';
+            }
+        }
+
+        // ===== 系統狀態與快取 =====
+        async function loadSystemStats() {
+            try {
+                const res = await fetch('/api/stats');
+                if (!res.ok) return;
+                const data = await res.json();
+                document.getElementById('sysPdfCount').textContent = data.pdf_count ?? '--';
+                document.getElementById('sysChunkCount').textContent = (data.total_chunks ?? 0).toLocaleString();
+            } catch (e) {}
+        }
+
+        async function clearSystemCache() {
+            try {
+                const res = await fetch('/api/cache/clear', {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + authToken }
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    showBanner('cacheMsg', `✅ ${data.message || '語意快取已清空'}（清除 ${data.cleared_entries ?? 0} 筆）`, true);
+                } else {
+                    showBanner('cacheMsg', data.detail || '清除失敗', false);
+                }
+            } catch (e) {
+                showBanner('cacheMsg', '網路異常，無法清除快取', false);
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            applyDeviceMode();
+            verifyAdminSession();
+        });
+    </script>
+</body>
+</html>
