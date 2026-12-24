@@ -47,6 +47,11 @@ class TestMcpExpertTools(unittest.TestCase):
         ask_params = inspect.signature(mcp_server.ask_flashsystem_expert).parameters
         self.assertEqual(ask_params["top_k"].default, 25)
 
+    def test_get_kb_stats_reports_status(self) -> None:
+        text = mcp_server.get_kb_stats()
+        self.assertIn("IBM FlashSystem 專家知識庫狀態報告", text)
+        self.assertIn(str(config.VECTOR_DB_DIR), text)
+
     def test_audit_blocks_deprecated_command(self) -> None:
         draft = "請執行 `chnodeip -ip 10.0.0.1` [來源: sg248542.pdf, 第 10 頁]。"
         report = json.loads(mcp_server.audit_flashsystem_response("如何修改 IP？", draft))
