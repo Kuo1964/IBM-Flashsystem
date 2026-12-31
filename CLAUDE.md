@@ -13,10 +13,12 @@
 - `research_agent.py`：多輪工具代理（7 工具：主庫、紅皮書目錄、PDF 頁讀、CLI 查證、Support 檢索、即時補查、Release Notes 結構化查詢）
 - `grounding_auditor.py`：497 筆官方 CLI 白名單與旗標審計（受保護模組，勿削弱防幻覺規則）
 - `support_store.py` / `support_crawler.py` / `support_sync.py` / `fix_central_crawler.py`：獨立 IBM Support 與三軌 Release Notes/APAR 擷取、斷點續傳、去重與儲存層
-- `web_app.py` / `auth.py` / `audit_logger.py` / `cli.py`：Web Portal、審核制 JWT 認證、審計日誌與 CLI 入口
+- `web_app.py` / `scale_proxy.py` / `auth.py` / `audit_logger.py` / `cli.py`：多產品共用 Web Portal（直連 FlashSystem、反向代理 Storage Scale）、審核制 JWT 認證、審計日誌與 CLI 入口
 - `scripts/bob_installer.py` / `Export_DB_For_New_Mac.command`：跨 Mac 資料庫匯出與一鍵還原（含 Support 庫）
 
 ## 常用指令
+- **執行多產品閘道與認證回歸測試**：
+  `.venv/bin/python -m unittest tests/test_multi_product_gateway.py tests/test_auto_provisioning_auth.py -v`
 - **執行 Support 與 Release Notes 回歸測試**：
   `.venv/bin/python -m unittest tests/test_ibm_support_kb.py tests/test_fix_central_release_notes.py -v`
 - **檢視知識庫與 Support 統計**：`.venv/bin/python cli.py stats`
