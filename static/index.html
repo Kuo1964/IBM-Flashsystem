@@ -11,7 +11,7 @@
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="icon" type="image/svg+xml" href="/app-icon.svg">
     <link rel="apple-touch-icon" href="/app-icon.svg">
-    <title>IBM Storage 企業級 AI 技術專家服務台 · Multi-Product Local</title>
+    <title>IBM Storage 企業級 AI 技術專家服務台 · Service Desk</title>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1446,7 +1446,7 @@
                 <div class="brand-badge" id="sidebarBrandBadge">⚡ IBM Storage 整合平台</div>
                 <button type="button" class="mobile-only-btn drawer-close-btn" onclick="closeMobileDrawer()" aria-label="關閉選單">✕</button>
             </div>
-            <div class="brand-title">AI 技術服務台 · Local</div>
+            <div class="brand-title">AI 技術服務台 · Service Desk</div>
         </div>
 
         <div class="product-switcher-box">
@@ -1486,7 +1486,7 @@
         <!-- 雙產品選擇主畫面（登入後優先顯示，選擇後切換至對應產品知識庫服務台） -->
         <div class="product-hub-view" id="productHubView">
             <div class="product-hub-header">
-                <div class="product-hub-pill">🧪 Local 多產品整合測試版 · 雙知識庫獨立檢索</div>
+                <div class="product-hub-pill">⚡ 企業級多產品整合入口 · 雙知識庫獨立檢索</div>
                 <h1 class="product-hub-title">請選擇 IBM 儲存產品知識庫</h1>
                 <p class="product-hub-subtitle">
                     點選下方任一產品，系統將自動切換至對應的 RAG 向量資料庫與專屬防幻覺推理引擎進行檢索與回答。
@@ -1496,7 +1496,7 @@
                 <div class="product-card" onclick="selectProduct('flashsystem')">
                     <div class="product-card-top">
                         <span class="product-card-badge">SAN / 全快閃儲存</span>
-                        <span class="product-status-dot" id="hubStatusFlashSystem">● 檢查中...</span>
+                        <span class="product-status-dot" id="hubStatusFlashSystem">● 線上就緒</span>
                     </div>
                     <div class="product-card-name">⚡ IBM FlashSystem</div>
                     <div class="product-card-sub">SVC / Spectrum Virtualize / 全系列儲存專家</div>
@@ -1504,7 +1504,7 @@
                         專精 FlashSystem 5000/5200/7300/9500、CLI 指令、CMMVC 錯誤碼排查、HyperSwap、PBR 遷移與 Safeguarded Copy。
                     </div>
                     <div class="product-card-meta">
-                        <span id="hubMetaFlashSystem">本機代理 · Port 8888</span>
+                        <span id="hubMetaFlashSystem">本機直連 · SSOT RAG Core</span>
                         <span class="product-card-cta">進入諮詢 →</span>
                     </div>
                 </div>
@@ -1512,7 +1512,7 @@
                 <div class="product-card" onclick="selectProduct('storage_scale')">
                     <div class="product-card-top">
                         <span class="product-card-badge">GPFS / 平行檔案系統</span>
-                        <span class="product-status-dot" id="hubStatusStorageScale">● 線上就緒</span>
+                        <span class="product-status-dot" id="hubStatusStorageScale">● 檢查中...</span>
                     </div>
                     <div class="product-card-name">🗄️ IBM Storage Scale</div>
                     <div class="product-card-sub">GPFS / Spectrum Scale / ESS 專家系統</div>
@@ -1520,7 +1520,7 @@
                         專精 Storage Scale 叢集部署、ESS / Scale System、mmhealth / mmgetstate / mmvdisk 診斷、CES 協定與 AFM 跨站快取。
                     </div>
                     <div class="product-card-meta">
-                        <span id="hubMetaStorageScale">本機直連 · SSOT RAG Core</span>
+                        <span id="hubMetaStorageScale">本機代理 · Port 8899</span>
                         <span class="product-card-cta">進入諮詢 →</span>
                     </div>
                 </div>
@@ -1582,7 +1582,7 @@
                 id: 'flashsystem',
                 badge: '⚡ IBM FlashSystem',
                 title: 'IBM FlashSystem 全系列技術客服專家',
-                subtitle: '支援 9500 / 7300 / 5200 / SVC · 本機代理至 FlashSystem RAG 資料庫',
+                subtitle: '支援 9500 / 7300 / 5200 / SVC · 本機 SSOT 知識庫直連',
                 placeholder: '輸入關於 FlashSystem 的問題（例如：修改 service IP 指令、CMMVC8709E、GMCV 轉 PBR）... 按 Enter 送出',
                 quickPills: [
                     { label: '💻 修改 Service IP 指令', query: '我想用 command line 修改 service IP，該怎麼做命令請提供給我' },
@@ -1600,7 +1600,7 @@
                 id: 'storage_scale',
                 badge: '🗄️ IBM Storage Scale',
                 title: 'IBM Storage Scale / GPFS 技術客服專家',
-                subtitle: '支援 Storage Scale / ESS / GPFS / CES / AFM · 本機 SSOT 知識庫直連',
+                subtitle: '支援 Storage Scale / ESS / GPFS / CES / AFM · 本機代理至 Storage Scale RAG 資料庫',
                 placeholder: '輸入關於 IBM Storage Scale 的問題（例如：mmhealth 檢查、mmgetstate、ESS mmvdisk）... 按 Enter 送出',
                 quickPills: [
                     { label: '🩺 mmhealth 叢集健康檢查', query: '如何使用 mmgetstate、mmlscluster 與 mmhealth node show 檢查 IBM Storage Scale 叢集健康狀態？' },
@@ -1625,13 +1625,13 @@
                     if (p.id === 'flashsystem') {
                         const el = document.getElementById('hubStatusFlashSystem');
                         if (el) {
-                            el.textContent = p.online ? '● 線上就緒' : '● Port 8888 未啟動';
+                            el.textContent = p.online ? '● 線上就緒' : '● 離線';
                             el.className = 'product-status-dot' + (p.online ? '' : ' offline');
                         }
                     } else if (p.id === 'storage_scale') {
                         const el = document.getElementById('hubStatusStorageScale');
                         if (el) {
-                            el.textContent = p.online ? '● 線上就緒' : '● 離線';
+                            el.textContent = p.online ? '● 線上就緒' : '● Port 8899 未啟動';
                             el.className = 'product-status-dot' + (p.online ? '' : ' offline');
                         }
                     }
@@ -1644,6 +1644,15 @@
         function showProductHub() {
             closeMobileDrawer();
             activeProduct = null;
+            messageHistory = [];
+            const defaultItem = document.getElementById('defaultSessionItem');
+            if (defaultItem) defaultItem.textContent = '當前諮詢對話';
+            const statsSummary = document.getElementById('statsSummary');
+            if (statsSummary) statsSummary.innerText = '📚 請選擇產品知識庫查看統計';
+            const listElem = document.getElementById('historySessionsList');
+            if (listElem) {
+                listElem.innerHTML = '<div style="color: #64748b; font-size: 0.75rem; text-align: center; padding: 1rem 0;">請先選擇產品知識庫</div>';
+            }
             document.getElementById('productHubView').style.display = 'flex';
             document.getElementById('chatHeaderBar').style.display = 'none';
             document.getElementById('quickPillsBar').style.display = 'none';
@@ -1656,7 +1665,7 @@
         }
 
         function selectProduct(productId) {
-            const meta = PRODUCT_META[productId] || PRODUCT_META.storage_scale;
+            const meta = PRODUCT_META[productId] || PRODUCT_META.flashsystem;
             activeProduct = meta.id;
             closeMobileDrawer();
 
@@ -1797,7 +1806,7 @@
         }
 
         async function fetchStats() {
-            const target = activeProduct || 'storage_scale';
+            const target = activeProduct || 'flashsystem';
             try {
                 const res = await fetch(`/api/stats?product=${encodeURIComponent(target)}`);
                 if (res.ok) {
@@ -1986,7 +1995,7 @@
                         top_k: activeProduct === 'flashsystem' ? 25 : 10,
                         session_id: currentSessionId,
                         messages: messageHistory,
-                        product: activeProduct || 'storage_scale'
+                        product: activeProduct || 'flashsystem'
                     })
                 });
 
@@ -2458,6 +2467,12 @@
                 if (res.ok) {
                     const data = await res.json();
                     currentUser = data.user;
+                    const wantsChatView = new URLSearchParams(window.location.search).get('view') === 'chat';
+                    // 同網址依身分自動分流：管理者預設直接進入管理控制台（支援 ?view=chat 切回諮詢介面）
+                    if (currentUser.role === 'admin' && !wantsChatView) {
+                        window.location.replace('/admin');
+                        return;
+                    }
                     document.getElementById('portalPinModal').style.display = 'none';
                     updateUserUI();
                     showProductHub();
@@ -2529,6 +2544,12 @@
                     authToken = data.token;
                     currentUser = data.user;
                     localStorage.setItem('flashsystem_auth_token', authToken);
+                    const wantsChatView = new URLSearchParams(window.location.search).get('view') === 'chat';
+                    // 登入成功後依角色自動分流：管理者預設直接進入管理控制台，一般使用者進入產品選擇主頁
+                    if (currentUser && currentUser.role === 'admin' && !wantsChatView) {
+                        window.location.replace('/admin');
+                        return;
+                    }
                     document.getElementById('portalPinModal').style.display = 'none';
                     updateUserUI();
                     showProductHub();
@@ -2991,7 +3012,7 @@
             stream.innerHTML = '<div style="text-align: center; color: #00f2fe; padding: 2rem;">🔄 正在載入歷史對話...</div>';
 
             try {
-                const res = await fetch(`/api/sessions/${sessionId}/messages?product=${encodeURIComponent(activeProduct || 'storage_scale')}`, {
+                const res = await fetch(`/api/sessions/${sessionId}/messages?product=${encodeURIComponent(activeProduct || 'flashsystem')}`, {
                     headers: { 'Authorization': 'Bearer ' + authToken }
                 });
                 if (res.ok) {
@@ -3014,10 +3035,12 @@
 
         function startNewSession() {
             closeMobileDrawer();
-            const target = activeProduct || 'storage_scale';
-            const meta = PRODUCT_META[target] || PRODUCT_META.storage_scale;
+            const target = activeProduct || 'flashsystem';
+            const meta = PRODUCT_META[target] || PRODUCT_META.flashsystem;
             currentSessionId = `${target}_sess_${Date.now()}`;
             messageHistory = [];
+            const defaultItem = document.getElementById('defaultSessionItem');
+            if (defaultItem) defaultItem.textContent = '當前諮詢對話';
             const stream = document.getElementById('chatStream');
             stream.innerHTML = `
                 <div class="msg-row agent">
