@@ -11,7 +11,7 @@
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="icon" type="image/svg+xml" href="/app-icon.svg">
     <link rel="apple-touch-icon" href="/app-icon.svg">
-    <title>IBM FlashSystem 企業級 AI 技術客服服務台 · Service Desk</title>
+    <title>IBM Storage 企業級 AI 技術專家服務台 · Multi-Product Local</title>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -93,6 +93,220 @@
             background: linear-gradient(135deg, #fff, var(--primary-accent));
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
+        }
+
+        /* 多產品切換控制列（側邊欄頂部） */
+        .product-switcher-box {
+            margin-bottom: 1rem;
+            padding: 0.55rem;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--card-border);
+        }
+
+        .product-switcher-label {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            margin-bottom: 0.45rem;
+            font-weight: 600;
+        }
+
+        .btn-back-hub {
+            background: transparent;
+            border: 1px solid var(--card-border);
+            color: var(--primary-accent);
+            border-radius: 6px;
+            padding: 0.15rem 0.45rem;
+            font-size: 0.68rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-back-hub:hover {
+            background: rgba(0, 242, 254, 0.12);
+            border-color: var(--card-border-glow);
+        }
+
+        .product-seg-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.35rem;
+        }
+
+        .product-seg-btn {
+            padding: 0.45rem 0.4rem;
+            border-radius: 8px;
+            border: 1px solid transparent;
+            background: rgba(255, 255, 255, 0.04);
+            color: var(--text-muted);
+            font-size: 0.74rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-align: center;
+        }
+
+        .product-seg-btn:hover {
+            color: var(--text-main);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .product-seg-btn.active {
+            background: rgba(0, 242, 254, 0.14);
+            border-color: rgba(0, 242, 254, 0.45);
+            color: var(--primary-accent);
+        }
+
+        /* 雙產品選擇主畫面 (Product Hub Landing View) */
+        .product-hub-view {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 2.5rem 2rem;
+            overflow-y: auto;
+            position: relative;
+        }
+
+        .product-hub-header {
+            text-align: center;
+            max-width: 720px;
+            margin-bottom: 2.25rem;
+        }
+
+        .product-hub-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            padding: 0.32rem 0.9rem;
+            border-radius: 999px;
+            background: rgba(0, 242, 254, 0.1);
+            border: 1px solid rgba(0, 242, 254, 0.32);
+            color: var(--primary-accent);
+            font-size: 0.76rem;
+            font-weight: 700;
+            margin-bottom: 0.9rem;
+        }
+
+        .product-hub-title {
+            font-family: 'Outfit', sans-serif;
+            font-size: 2rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #ffffff, var(--primary-accent));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 0.65rem;
+        }
+
+        .product-hub-subtitle {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            line-height: 1.6;
+        }
+
+        .product-hub-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(280px, 380px));
+            gap: 1.5rem;
+            width: 100%;
+            max-width: 800px;
+            justify-content: center;
+        }
+
+        @media (max-width: 768px) {
+            .product-hub-grid {
+                grid-template-columns: 1fr;
+            }
+            .product-hub-title {
+                font-size: 1.5rem;
+            }
+        }
+
+        .product-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 18px;
+            padding: 1.75rem;
+            cursor: pointer;
+            transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+            display: flex;
+            flex-direction: column;
+            gap: 0.85rem;
+            text-align: left;
+            position: relative;
+            backdrop-filter: blur(12px);
+        }
+
+        .product-card:hover {
+            transform: translateY(-4px);
+            border-color: var(--card-border-glow);
+            box-shadow: 0 14px 36px rgba(0, 242, 254, 0.14);
+        }
+
+        .product-card-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+
+        .product-card-badge {
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 0.22rem 0.65rem;
+            border-radius: 999px;
+            background: rgba(79, 172, 254, 0.14);
+            border: 1px solid rgba(79, 172, 254, 0.35);
+            color: var(--primary-accent);
+        }
+
+        .product-status-dot {
+            font-size: 0.74rem;
+            font-weight: 600;
+            color: var(--success-color);
+        }
+
+        .product-status-dot.offline {
+            color: var(--warning-color);
+        }
+
+        .product-card-name {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.45rem;
+            font-weight: 800;
+            color: var(--text-main);
+        }
+
+        .product-card-sub {
+            font-size: 0.82rem;
+            color: var(--primary-accent);
+            font-weight: 600;
+        }
+
+        .product-card-desc {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            line-height: 1.6;
+            flex: 1;
+        }
+
+        .product-card-meta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-top: 0.85rem;
+            border-top: 1px solid var(--card-border);
+            font-size: 0.76rem;
+            color: var(--text-muted);
+        }
+
+        .product-card-cta {
+            color: var(--primary-accent);
+            font-weight: 700;
         }
 
         .btn-new-chat {
@@ -1229,10 +1443,21 @@
     <div class="sidebar" id="appSidebar">
         <div class="sidebar-header">
             <div class="sidebar-header-top">
-                <div class="brand-badge">⚡ IBM FlashSystem</div>
+                <div class="brand-badge" id="sidebarBrandBadge">⚡ IBM Storage 整合平台</div>
                 <button type="button" class="mobile-only-btn drawer-close-btn" onclick="closeMobileDrawer()" aria-label="關閉選單">✕</button>
             </div>
-            <div class="brand-title">AI 技術服務台</div>
+            <div class="brand-title">AI 技術服務台 · Local</div>
+        </div>
+
+        <div class="product-switcher-box">
+            <div class="product-switcher-label">
+                <span>🎯 知識庫產品切換</span>
+                <button type="button" class="btn-back-hub" onclick="showProductHub()">🏠 產品主頁</button>
+            </div>
+            <div class="product-seg-group">
+                <button type="button" class="product-seg-btn" id="segBtnFlashSystem" onclick="selectProduct('flashsystem')">⚡ FlashSystem</button>
+                <button type="button" class="product-seg-btn" id="segBtnStorageScale" onclick="selectProduct('storage_scale')">🗄️ Storage Scale</button>
+            </div>
         </div>
 
         <div id="userProfileCard"></div>
@@ -1258,13 +1483,57 @@
 
     <!-- Main Chat -->
     <div class="main-chat">
+        <!-- 雙產品選擇主畫面（登入後優先顯示，選擇後切換至對應產品知識庫服務台） -->
+        <div class="product-hub-view" id="productHubView">
+            <div class="product-hub-header">
+                <div class="product-hub-pill">🧪 Local 多產品整合測試版 · 雙知識庫獨立檢索</div>
+                <h1 class="product-hub-title">請選擇 IBM 儲存產品知識庫</h1>
+                <p class="product-hub-subtitle">
+                    點選下方任一產品，系統將自動切換至對應的 RAG 向量資料庫與專屬防幻覺推理引擎進行檢索與回答。
+                </p>
+            </div>
+            <div class="product-hub-grid" id="productHubGrid">
+                <div class="product-card" onclick="selectProduct('flashsystem')">
+                    <div class="product-card-top">
+                        <span class="product-card-badge">SAN / 全快閃儲存</span>
+                        <span class="product-status-dot" id="hubStatusFlashSystem">● 檢查中...</span>
+                    </div>
+                    <div class="product-card-name">⚡ IBM FlashSystem</div>
+                    <div class="product-card-sub">SVC / Spectrum Virtualize / 全系列儲存專家</div>
+                    <div class="product-card-desc">
+                        專精 FlashSystem 5000/5200/7300/9500、CLI 指令、CMMVC 錯誤碼排查、HyperSwap、PBR 遷移與 Safeguarded Copy。
+                    </div>
+                    <div class="product-card-meta">
+                        <span id="hubMetaFlashSystem">本機代理 · Port 8888</span>
+                        <span class="product-card-cta">進入諮詢 →</span>
+                    </div>
+                </div>
+
+                <div class="product-card" onclick="selectProduct('storage_scale')">
+                    <div class="product-card-top">
+                        <span class="product-card-badge">GPFS / 平行檔案系統</span>
+                        <span class="product-status-dot" id="hubStatusStorageScale">● 線上就緒</span>
+                    </div>
+                    <div class="product-card-name">🗄️ IBM Storage Scale</div>
+                    <div class="product-card-sub">GPFS / Spectrum Scale / ESS 專家系統</div>
+                    <div class="product-card-desc">
+                        專精 Storage Scale 叢集部署、ESS / Scale System、mmhealth / mmgetstate / mmvdisk 診斷、CES 協定與 AFM 跨站快取。
+                    </div>
+                    <div class="product-card-meta">
+                        <span id="hubMetaStorageScale">本機直連 · SSOT RAG Core</span>
+                        <span class="product-card-cta">進入諮詢 →</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- Header -->
-        <div class="chat-header">
+        <div class="chat-header" id="chatHeaderBar" style="display: none;">
             <div class="chat-header-left">
                 <button type="button" id="mobileMenuBtn" class="mobile-only-btn header-icon-btn" onclick="openMobileDrawer()" aria-label="開啟選單">☰</button>
                 <div class="chat-header-info">
-                    <h2>IBM FlashSystem 全系列技術客服專家</h2>
-                    <p>支援 9500 / 7300 / 5200 / SVC · 4-Tier 智慧分流與多輪防污染</p>
+                    <h2 id="activeProductTitle">IBM Storage 技術客服專家</h2>
+                    <p id="activeProductSubtitle">請先選擇產品知識庫開始諮詢</p>
                 </div>
             </div>
             <div class="chat-header-right">
@@ -1277,40 +1546,18 @@
         </div>
 
         <!-- Quick Pills -->
-        <div class="quick-pills">
-            <button class="pill-btn" onclick="sendQuickPrompt('我想用 command line 修改 service IP，該怎麼做命令請提供給我')">💻 修改 Service IP 指令</button>
-            <button class="pill-btn" onclick="sendQuickPrompt('我的客戶想從傳統的GMCV轉換成PBR要怎麼做要注意什麼？詳細的流程是怎麼樣')">📋 GMCV 轉 PBR 全套指南</button>
-            <button class="pill-btn" onclick="sendQuickPrompt('FlashSystem 9500 的拓撲架構與最大 NVMe 規格')">⚡ 9500 硬體規格矩陣</button>
-            <button class="pill-btn" onclick="sendQuickPrompt('DRAID 1 與 DRAID 6 的架構差異與最佳實踐')">🛡️ DRAID 1 / 6 最佳實踐</button>
-        </div>
+        <div class="quick-pills" id="quickPillsBar" style="display: none;"></div>
 
         <!-- Message Stream -->
-        <div class="chat-stream" id="chatStream">
-            <!-- Initial Welcome Message -->
-            <div class="msg-row agent">
-                <div class="avatar agent">🤖</div>
-                <div class="bubble">
-                    <div class="meta-badge">AI技術客服 · 線上服務中</div>
-                    <p>您好！我是 <strong>IBM FlashSystem AI 技術客服專家</strong>。我已全面索引 <span id="dynPdfCount" style="color:var(--primary-accent);font-weight:700;">72</span> 本官方技術紅皮書與 <span id="dynChunkCount" style="color:var(--primary-accent);font-weight:700;">739,056</span> 筆技術檔案。</p>
-                    <p>您可以向我詢問：</p>
-                    <ul>
-                        <li><strong>運維指令 (CLI)</strong>：精確語法、參數與安全注意事項（如 <code>satask chserviceip</code>）。</li>
-                        <li><strong>規格諮詢</strong>：全系列控制器架構、快取、磁區群組與擴充規格。</li>
-                        <li><strong>架構遷移</strong>：從 GMCV 轉 PBR 等大型專案萬字深度操作手冊。</li>
-                    </ul>
-                    <p>請在下方輸入您的問題，或點選上方熱門主題開始！</p>
-                </div>
-            </div>
-
-        </div>
+        <div class="chat-stream" id="chatStream" style="display: none;"></div>
 
         <!-- Input Bar -->
-        <div class="input-bar-container">
+        <div class="input-bar-container" id="inputBarContainer" style="display: none;">
             <div class="input-box-wrapper">
                 <textarea 
                     id="chatInput" 
                     class="chat-input" 
-                    placeholder="輸入關於 FlashSystem 的問題（例如：修改 service IP 的指令、GMCV 轉 PBR 步驟）... 按 Enter 送出"
+                    placeholder="輸入您的技術問題... 按 Enter 送出"
                     rows="1"
                     onkeydown="handleKeyDown(event)"
                 ></textarea>
@@ -1328,6 +1575,117 @@
 
     <script>
         let currentSessionId = 'sess_' + Date.now();
+        let activeProduct = null; // 'flashsystem' 或 'storage_scale'，null 表示停留在產品選擇主畫面
+
+        const PRODUCT_META = {
+            flashsystem: {
+                id: 'flashsystem',
+                badge: '⚡ IBM FlashSystem',
+                title: 'IBM FlashSystem 全系列技術客服專家',
+                subtitle: '支援 9500 / 7300 / 5200 / SVC · 本機代理至 FlashSystem RAG 資料庫',
+                placeholder: '輸入關於 FlashSystem 的問題（例如：修改 service IP 指令、CMMVC8709E、GMCV 轉 PBR）... 按 Enter 送出',
+                quickPills: [
+                    { label: '💻 修改 Service IP 指令', query: '我想用 command line 修改 service IP，該怎麼做命令請提供給我' },
+                    { label: '📋 GMCV 轉 PBR 全套指南', query: '我的客戶想從傳統的GMCV轉換成PBR要怎麼做要注意什麼？詳細的流程是怎麼樣' },
+                    { label: '⚡ 9500 硬體規格矩陣', query: 'FlashSystem 9500 的拓撲架構與最大 NVMe 規格' },
+                    { label: '🛡️ DRAID 1 / 6 最佳實踐', query: 'DRAID 1 與 DRAID 6 的架構差異與最佳實踐' }
+                ],
+                welcomeHtml: `
+                    <div class="meta-badge">IBM FlashSystem · 線上服務中</div>
+                    <p>您好！我是 <strong>IBM FlashSystem AI 技術客服專家</strong>。已連線至 FlashSystem 專屬知識庫（<span id="dynPdfCount" style="color:var(--primary-accent);font-weight:700;">--</span> 本手冊 / <span id="dynChunkCount" style="color:var(--primary-accent);font-weight:700;">--</span> 筆切片）。</p>
+                    <p>您可以向我詢問 FlashSystem / SVC 運維指令 (CLI)、CMMVC 錯誤碼排查、規格諮詢或 GMCV 轉 PBR 架構遷移步驟。</p>
+                `
+            },
+            storage_scale: {
+                id: 'storage_scale',
+                badge: '🗄️ IBM Storage Scale',
+                title: 'IBM Storage Scale / GPFS 技術客服專家',
+                subtitle: '支援 Storage Scale / ESS / GPFS / CES / AFM · 本機 SSOT 知識庫直連',
+                placeholder: '輸入關於 IBM Storage Scale 的問題（例如：mmhealth 檢查、mmgetstate、ESS mmvdisk）... 按 Enter 送出',
+                quickPills: [
+                    { label: '🩺 mmhealth 叢集健康檢查', query: '如何使用 mmgetstate、mmlscluster 與 mmhealth node show 檢查 IBM Storage Scale 叢集健康狀態？' },
+                    { label: '💾 ESS mmvdisk 陣列管理', query: '在 IBM Storage Scale System (ESS) 中，使用 mmvdisk 與 essrun 檢查 recovery group 與 vdisk 狀態的標準指令為何？' },
+                    { label: '🌐 CES 與 AFM 架構比較', query: '請說明 IBM Storage Scale 的 CES (NFS/SMB/S3) 與 AFM 跨站快取的架構與部署注意事項。' },
+                    { label: '📦 NSD 與檔案系統掛載', query: 'IBM Storage Scale 建立 NSD、檢查 mmlsfs 與執行 mmmount 的標準步驟為何？' }
+                ],
+                welcomeHtml: `
+                    <div class="meta-badge">IBM Storage Scale · 線上服務中</div>
+                    <p>您好！我是 <strong>IBM Storage Scale (GPFS / ESS) AI 技術客服專家</strong>。已連線至本機 Storage Scale 三層隔離知識庫（<span id="dynPdfCount" style="color:var(--primary-accent);font-weight:700;">--</span> 本手冊 / <span id="dynChunkCount" style="color:var(--primary-accent);font-weight:700;">--</span> 筆切片）。</p>
+                    <p>您可以向我詢問 <code>mmgetstate</code>、<code>mmhealth</code>、<code>mmlscluster</code>、<code>mmvdisk</code>、<code>essrun</code>、CES 協定存取與 AFM 快取等官方操作指南。</p>
+                `
+            }
+        };
+
+        async function loadProductCatalogStatus() {
+            try {
+                const res = await fetch('/api/products');
+                if (!res.ok) return;
+                const data = await res.json();
+                (data.products || []).forEach(p => {
+                    if (p.id === 'flashsystem') {
+                        const el = document.getElementById('hubStatusFlashSystem');
+                        if (el) {
+                            el.textContent = p.online ? '● 線上就緒' : '● Port 8888 未啟動';
+                            el.className = 'product-status-dot' + (p.online ? '' : ' offline');
+                        }
+                    } else if (p.id === 'storage_scale') {
+                        const el = document.getElementById('hubStatusStorageScale');
+                        if (el) {
+                            el.textContent = p.online ? '● 線上就緒' : '● 離線';
+                            el.className = 'product-status-dot' + (p.online ? '' : ' offline');
+                        }
+                    }
+                });
+            } catch (err) {
+                console.warn('無法載入產品清單狀態', err);
+            }
+        }
+
+        function showProductHub() {
+            closeMobileDrawer();
+            activeProduct = null;
+            document.getElementById('productHubView').style.display = 'flex';
+            document.getElementById('chatHeaderBar').style.display = 'none';
+            document.getElementById('quickPillsBar').style.display = 'none';
+            document.getElementById('chatStream').style.display = 'none';
+            document.getElementById('inputBarContainer').style.display = 'none';
+            document.getElementById('segBtnFlashSystem').classList.remove('active');
+            document.getElementById('segBtnStorageScale').classList.remove('active');
+            document.getElementById('sidebarBrandBadge').textContent = '⚡ IBM Storage 整合平台';
+            loadProductCatalogStatus();
+        }
+
+        function selectProduct(productId) {
+            const meta = PRODUCT_META[productId] || PRODUCT_META.storage_scale;
+            activeProduct = meta.id;
+            closeMobileDrawer();
+
+            // 隱藏主畫面並顯示專屬對話服務台
+            document.getElementById('productHubView').style.display = 'none';
+            document.getElementById('chatHeaderBar').style.display = 'flex';
+            document.getElementById('quickPillsBar').style.display = 'flex';
+            document.getElementById('chatStream').style.display = 'flex';
+            document.getElementById('inputBarContainer').style.display = 'block';
+
+            // 更新側邊欄與頁首產品上下文
+            document.getElementById('sidebarBrandBadge').textContent = meta.badge;
+            document.getElementById('activeProductTitle').textContent = meta.title;
+            document.getElementById('activeProductSubtitle').textContent = meta.subtitle;
+            document.getElementById('chatInput').placeholder = meta.placeholder;
+
+            document.getElementById('segBtnFlashSystem').classList.toggle('active', activeProduct === 'flashsystem');
+            document.getElementById('segBtnStorageScale').classList.toggle('active', activeProduct === 'storage_scale');
+
+            // 渲染該產品專屬快捷範例提問按鈕
+            const pillsBar = document.getElementById('quickPillsBar');
+            pillsBar.innerHTML = meta.quickPills.map(p =>
+                `<button class="pill-btn" onclick="sendQuickPrompt('${p.query.replace(/'/g, "\\'")}')">${p.label}</button>`
+            ).join('');
+
+            // 開啟該產品全新對話視窗並載入專屬統計與歷史對話
+            startNewSession();
+            fetchStats();
+        }
         let messageHistory = [];
         let isGenerating = false;
         let cachedKeyStatus = {};
@@ -1439,16 +1797,18 @@
         }
 
         async function fetchStats() {
+            const target = activeProduct || 'storage_scale';
             try {
-                const res = await fetch('/api/stats');
+                const res = await fetch(`/api/stats?product=${encodeURIComponent(target)}`);
                 if (res.ok) {
                     const data = await res.json();
-                    const pdfCount = data.pdf_count || 72;
-                    const totalChunks = data.total_chunks || 739056;
+                    const pdfCount = data.pdf_count ?? 0;
+                    const totalChunks = data.total_chunks ?? 0;
                     const chunkFormatted = totalChunks.toLocaleString();
                     const statsSummary = document.getElementById('statsSummary');
                     if (statsSummary) {
-                        statsSummary.innerText = `📚 ${pdfCount} 本手冊 · ${(totalChunks / 1000).toFixed(1)}k 筆切片`;
+                        const label = target === 'flashsystem' ? 'FlashSystem' : 'Storage Scale';
+                        statsSummary.innerText = `📚 ${label} · ${pdfCount} 本手冊 · ${(totalChunks / 1000).toFixed(1)}k 筆切片`;
                     }
                     const dynPdf = document.getElementById('dynPdfCount');
                     if (dynPdf) dynPdf.innerText = pdfCount;
@@ -1623,9 +1983,10 @@
                     },
                     body: JSON.stringify({
                         query: queryText,
-                        top_k: 25,
+                        top_k: activeProduct === 'flashsystem' ? 25 : 10,
                         session_id: currentSessionId,
-                        messages: messageHistory
+                        messages: messageHistory,
+                        product: activeProduct || 'storage_scale'
                     })
                 });
 
@@ -2097,15 +2458,9 @@
                 if (res.ok) {
                     const data = await res.json();
                     currentUser = data.user;
-                    const wantsChatView = new URLSearchParams(window.location.search).get('view') === 'chat';
-                    // 同網址依身分自動分流：管理者預設直接進入管理控制台
-                    if (currentUser.role === 'admin' && !wantsChatView) {
-                        window.location.replace('/admin');
-                        return;
-                    }
                     document.getElementById('portalPinModal').style.display = 'none';
                     updateUserUI();
-                    loadUserSessions();
+                    showProductHub();
                 } else {
                     localStorage.removeItem('flashsystem_auth_token');
                     authToken = null;
@@ -2174,14 +2529,9 @@
                     authToken = data.token;
                     currentUser = data.user;
                     localStorage.setItem('flashsystem_auth_token', authToken);
-                    // 登入成功後依角色自動分流：管理者直接進入管理控制台，一般使用者留在技術諮詢介面
-                    if (currentUser && currentUser.role === 'admin') {
-                        window.location.replace('/admin');
-                        return;
-                    }
                     document.getElementById('portalPinModal').style.display = 'none';
                     updateUserUI();
-                    loadUserSessions();
+                    showProductHub();
                 } else {
                     errorDiv.innerText = data.detail || '登入失敗，請檢查帳號與密碼';
                     errorDiv.style.display = 'block';
@@ -2599,9 +2949,9 @@
         }
 
         async function loadUserSessions() {
-            if (!authToken) return;
+            if (!authToken || !activeProduct) return;
             try {
-                const res = await fetch('/api/sessions', {
+                const res = await fetch(`/api/sessions?product=${encodeURIComponent(activeProduct)}`, {
                     headers: { 'Authorization': 'Bearer ' + authToken }
                 });
                 if (res.ok) {
@@ -2641,7 +2991,7 @@
             stream.innerHTML = '<div style="text-align: center; color: #00f2fe; padding: 2rem;">🔄 正在載入歷史對話...</div>';
 
             try {
-                const res = await fetch(`/api/sessions/${sessionId}/messages`, {
+                const res = await fetch(`/api/sessions/${sessionId}/messages?product=${encodeURIComponent(activeProduct || 'storage_scale')}`, {
                     headers: { 'Authorization': 'Bearer ' + authToken }
                 });
                 if (res.ok) {
@@ -2664,15 +3014,16 @@
 
         function startNewSession() {
             closeMobileDrawer();
-            currentSessionId = 'sess_' + Date.now();
+            const target = activeProduct || 'storage_scale';
+            const meta = PRODUCT_META[target] || PRODUCT_META.storage_scale;
+            currentSessionId = `${target}_sess_${Date.now()}`;
             messageHistory = [];
             const stream = document.getElementById('chatStream');
             stream.innerHTML = `
                 <div class="msg-row agent">
                     <div class="avatar agent">🤖</div>
                     <div class="bubble">
-                        <p>您好！我是 <strong>IBM FlashSystem / SVC 全系列企業級技術客服專家大腦</strong>。</p>
-                        <p>已為您開啟全新對話！您可以向我詢問任何 FlashSystem 運維 CLI、架構設計或故障排查問題。</p>
+                        ${meta.welcomeHtml}
                     </div>
                 </div>
             `;
@@ -2696,7 +3047,7 @@
                 <div style="width: 46px; height: 46px; border-radius: 12px; background: rgba(0,242,254,0.15); border: 1px solid rgba(0,242,254,0.4); color: var(--primary-accent); display: flex; align-items: center; justify-content: center; font-size: 20px; margin: 0 auto 0.75rem;">
                     🛡️
                 </div>
-                <h3 style="color: #f8fafc; font-size: 1.15rem; font-weight: 700; margin-bottom: 0.35rem; font-family: 'Outfit', sans-serif;">IBM FlashSystem 專家系統</h3>
+                <h3 style="color: #f8fafc; font-size: 1.15rem; font-weight: 700; margin-bottom: 0.35rem; font-family: 'Outfit', sans-serif;">IBM Storage 多產品專家系統</h3>
                 <p style="color: var(--text-muted); font-size: 0.78rem; line-height: 1.45;">
                     請使用已授權之帳號與密碼登入技術服務台
                 </p>

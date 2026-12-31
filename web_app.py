@@ -10,8 +10,8 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional
 import re
 
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import httpx
@@ -22,9 +22,74 @@ import vector_store
 import ingest
 import prompts
 import rag_core
+import scale_proxy
 import support_store
 import support_sync
 from key_manager import KeyManager
+
+# 多產品目錄定義（供統一 Web Portal 前端雙產品切換卡片與動態上下文使用）
+PRODUCT_CATALOG: List[Dict[str, Any]] = [
+    {
+        "id": "flashsystem",
+        "name": "IBM FlashSystem",
+        "short_name": "FlashSystem",
+        "subtitle": "SVC / Spectrum Virtualize / 全快閃儲存專家",
+        "description": "專精 IBM FlashSystem 5000/5200/7300/9500、Storage Virtualize CLI、CMMVC 錯誤碼排查、HyperSwap 與 Safeguarded Copy。",
+        "badge": "SAN / 全快閃儲存",
+        "accent": "#00f2fe",
+        "quick_prompts": [
+            {
+                "icon": "🔧",
+                "title": "CMMVC 錯誤碼排查",
+                "query": "請說明 IBM FlashSystem 出現 CMMVC8709E 或磁碟降級時的標準排查步驟與對應 CLI 指令。",
+            },
+            {
+                "icon": "🛡️",
+                "title": "Safeguarded Copy 設定",
+                "query": "IBM FlashSystem Safeguarded Copy (SGC) 的架構前提、快照排程與還原驗證步驟為何？",
+            },
+            {
+                "icon": "⚡",
+                "title": "FCM4 與資料縮減效益",
+                "query": "IBM FlashSystem FCM4 的硬體壓縮、勒索軟體偵測與效能最佳實務建議有哪些？",
+            },
+        ],
+    },
+    {
+        "id": "storage_scale",
+        "name": "IBM Storage Scale",
+        "short_name": "Storage Scale",
+        "subtitle": "GPFS / Spectrum Scale / ESS 分散式檔案系統專家",
+        "description": "專精 IBM Storage Scale 叢集部署、ESS / Scale System、mmhealth / mmgetstate 診斷、CES 協定存取與 AFM 跨站資料快取。",
+        "badge": "GPFS / 平行檔案系統",
+        "accent": "#a78bfa",
+        "quick_prompts": [
+            {
+                "icon": "🩺",
+                "title": "叢集健康與節點狀態診斷",
+                "query": "如何使用 mmgetstate、mmlscluster 與 mmhealth node show 全面檢查 IBM Storage Scale 叢集健康狀態？",
+            },
+            {
+                "icon": "💾",
+                "title": "ESS / Scale System 磁碟陣列管理",
+                "query": "在 IBM Storage Scale System (ESS) 中，使用 mmvdisk 與 essrun 檢查 recovery group 與 vdisk 狀態的標準指令為何？",
+            },
+            {
+                "icon": "🌐",
+                "title": "CES 協定與 AFM 快取架構",
+                "query": "請比較 IBM Storage Scale 的 CES (NFS/SMB/S3) 與 AFM 跨站快取在實務部署上的關鍵注意事項。",
+            },
+        ],
+    },
+]
+
+
+def _normalize_product(product: Optional[str]) -> str:
+    """將前端傳入的產品識別碼標準化為 'flashsystem' 或 'storage_scale'。"""
+    val = (product or "flashsystem").strip().lower()
+    if val in ("storage_scale", "ibm_storage_scale", "scale", "gpfs", "ess"):
+        return "storage_scale"
+    return "flashsystem"
 
 print(f"📦 [Web Portal] 已綁定向量庫路徑: {config.VECTOR_DB_DIR}")
 
@@ -101,11 +166,13 @@ class QueryRequest(BaseModel):
     top_k: int = 25
     session_id: Optional[str] = None
     messages: Optional[List[MessageItem]] = None
+    product: str = "flashsystem"
 
 class SectionQueryRequest(BaseModel):
     cache_id: str
     section_index: int
     session_id: Optional[str] = None
+    product: str = "flashsystem"
 
 # 按需章節生成上下文快取字典 (有效避免重複查詢向量庫與超大 Context 網路往返)
 SECTION_CONTEXT_CACHE: Dict[str, Dict[str, Any]] = {}
@@ -329,24 +396,66 @@ async def admin_get_audit_logs(request: Request, limit: int = 100) -> Dict[str, 
     return {"status": "success", "logs": auth.list_auth_audit_logs(limit=limit)}
 
 
+@app.get("/api/products")
+async def list_products() -> Dict[str, Any]:
+    """回傳多產品專家入口目錄清單（IBM FlashSystem 與 IBM Storage Scale）。"""
+    return {
+        "status": "success",
+        "default_product": "flashsystem",
+        "products": PRODUCT_CATALOG,
+    }
+
+
 @app.get("/api/sessions")
-async def get_sessions(request: Request):
-    """取得當前使用者之歷史對話主題列表"""
+async def get_sessions(request: Request, product: str = Query(default="flashsystem")):
+    """取得當前使用者之歷史對話主題列表（依產品嚴格隔離）"""
     user = verify_auth_token(request)
+    if _normalize_product(product) == "storage_scale":
+        status_code, data = await scale_proxy.proxy_json_request(
+            "GET",
+            "/api/sessions",
+            authorization=request.headers.get("authorization"),
+            params={"product": "storage_scale"},
+        )
+        return JSONResponse(status_code=status_code, content=data)
     sessions = audit_logger.get_user_sessions(user["user_id"])
     return {"status": "success", "sessions": sessions}
 
 @app.get("/api/sessions/{session_id}/messages")
-async def get_session_history(session_id: str, request: Request):
-    """取得特定會話歷史問答"""
+async def get_session_history(
+    session_id: str,
+    request: Request,
+    product: str = Query(default="flashsystem"),
+):
+    """取得特定會話歷史問答（依產品分流）"""
     user = verify_auth_token(request)
+    if _normalize_product(product) == "storage_scale":
+        status_code, data = await scale_proxy.proxy_json_request(
+            "GET",
+            f"/api/sessions/{session_id}/messages",
+            authorization=request.headers.get("authorization"),
+            params={"product": "storage_scale"},
+        )
+        return JSONResponse(status_code=status_code, content=data)
     messages = audit_logger.get_session_messages(session_id, user["user_id"])
     return {"status": "success", "messages": messages}
 
 @app.delete("/api/sessions/{session_id}")
-async def delete_session(session_id: str, request: Request):
-    """刪除指定對話主題"""
+async def delete_session(
+    session_id: str,
+    request: Request,
+    product: str = Query(default="flashsystem"),
+):
+    """刪除指定對話主題（依產品分流）"""
     user = verify_auth_token(request)
+    if _normalize_product(product) == "storage_scale":
+        status_code, data = await scale_proxy.proxy_json_request(
+            "DELETE",
+            f"/api/sessions/{session_id}",
+            authorization=request.headers.get("authorization"),
+            params={"product": "storage_scale"},
+        )
+        return JSONResponse(status_code=status_code, content=data)
     ok = audit_logger.delete_user_session(session_id, user["user_id"])
     return {"status": "success", "deleted": ok}
 
@@ -388,8 +497,17 @@ async def serve_pwa_icon():
     raise HTTPException(status_code=404, detail="找不到 App 圖示檔案")
 
 @app.get("/api/stats")
-async def get_kb_statistics():
-    """取得知識庫最新即時統計資訊 (直接自 SQLite 與磁碟取得真實最新數據)"""
+async def get_kb_statistics(request: Request, product: str = Query(default="flashsystem")):
+    """取得知識庫最新即時統計資訊 (依產品分流至本機 FlashSystem 或反向代理至 Storage Scale)"""
+    if _normalize_product(product) == "storage_scale":
+        status_code, data = await scale_proxy.proxy_json_request(
+            "GET",
+            "/api/stats",
+            authorization=request.headers.get("authorization"),
+            params={"product": "storage_scale"},
+            timeout=15.0,
+        )
+        return JSONResponse(status_code=status_code, content=data)
     import sqlite3
     pdf_files = list(config.RAW_PDF_DIR.glob("*.pdf")) + list(config.RAW_PDF_DIR.glob("*.PDF"))
     pdf_count = len(pdf_files)
@@ -431,6 +549,18 @@ async def query_knowledge_base_stream(req: QueryRequest, request: Request):
     user = verify_auth_token(request)
     client_ip = get_real_client_ip(request)
     check_rate_limit(client_ip)
+
+    if _normalize_product(req.product) == "storage_scale":
+        forward_body = req.model_dump(exclude_none=True)
+        forward_body["product"] = "storage_scale"
+        return StreamingResponse(
+            scale_proxy.proxy_sse_stream(
+                "/api/query/stream",
+                authorization=request.headers.get("authorization"),
+                json_body=forward_body,
+            ),
+            media_type="text/event-stream",
+        )
 
     query_text = req.query.strip()
     if not query_text:
@@ -565,6 +695,18 @@ async def query_knowledge_base(req: QueryRequest, request: Request):
     client_ip = get_real_client_ip(request)
     check_rate_limit(client_ip)
 
+    if _normalize_product(req.product) == "storage_scale":
+        forward_body = req.model_dump(exclude_none=True)
+        forward_body["product"] = "storage_scale"
+        status_code, data = await scale_proxy.proxy_json_request(
+            "POST",
+            "/api/query",
+            authorization=request.headers.get("authorization"),
+            json_body=forward_body,
+            timeout=240.0,
+        )
+        return JSONResponse(status_code=status_code, content=data)
+
     query_text = req.query.strip()
     if not query_text:
         raise HTTPException(status_code=400, detail="提問內容不能為空")
@@ -662,9 +804,9 @@ async def query_architecture_section(req: SectionQueryRequest, request: Request)
 
 @app.get("/api/images/{image_path:path}")
 @app.get("/extracted_images/{image_path:path}")
-async def serve_extracted_image(image_path: str):
+async def serve_extracted_image(image_path: str, request: Request):
     """
-    提供技術手冊拓撲圖與架構圖安全圖片串流服務 (支援 PNG, JPEG, SVG, WebP)
+    提供技術手冊拓撲圖與架構圖安全圖片串流服務 (支援 PNG, JPEG, SVG, WebP；本機無檔時回退至 Storage Scale)
     """
     clean_path = image_path.lstrip("/")
     candidate_paths = [
@@ -684,6 +826,13 @@ async def serve_extracted_image(image_path: str):
             elif suffix == ".webp":
                 media_type = "image/webp"
             return FileResponse(str(p), media_type=media_type)
+
+    status_code, content, media_type = await scale_proxy.proxy_binary_request(
+        f"/api/images/{clean_path}",
+        authorization=request.headers.get("authorization"),
+    )
+    if status_code == 200 and content:
+        return Response(content=content, status_code=200, media_type=media_type)
 
     raise HTTPException(status_code=404, detail="找不到指定的技術圖表檔案")
 
