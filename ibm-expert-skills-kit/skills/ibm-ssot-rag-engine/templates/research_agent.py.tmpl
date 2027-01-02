@@ -1,0 +1,170 @@
+"""
+產品無關之多輪自主深度研究代理 (ProductResearchAgent)
+透過大語言模型多輪工具探索，自主執行：
+1. 中英文多角度語意與精準代碼檢索（search_primary_kb）
+2. 官方 PDF 目錄索引掃描與原文連續翻閱（list_official_pdfs / read_pdf_pages）
+3. CLI 指令白名單核對（verify_cli_command）
+4. 防幻覺稽核與不合規時強制重寫迴圈
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+import config
+from grounding_auditor import GroundingAuditor
+from vector_store import HybridVectorStore
+
+_MAX_PAGES_PER_READ: int = 8
+_MAX_CHARS_PER_PAGE: int = 2400
+_PDF_CATALOG_CACHE: Optional[List[Dict[str, Any]]] = None
+
+
+def get_pdf_catalog(force_refresh: bool = False) -> List[Dict[str, Any]]:
+    """掃描 RAW_PDF_DIR 建立輕量級官方 PDF 目錄索引（含檔名、標題、頁數與前 3 頁摘要）。"""
+    global _PDF_CATALOG_CACHE
+    if _PDF_CATALOG_CACHE is not None and not force_refresh:
+        return _PDF_CATALOG_CACHE
+
+    import pymupdf
+
+    catalog: List[Dict[str, Any]] = []
+    pdf_dir = Path(config.RAW_PDF_DIR)
+    if not pdf_dir.exists():
+        _PDF_CATALOG_CACHE = catalog
+        return catalog
+
+    for pdf_path in sorted(pdf_dir.glob("*.pdf"), key=lambda p: p.name.lower()):
+        try:
+            with pymupdf.open(str(pdf_path)) as doc:
+                page_count = len(doc)
+                title = str((doc.metadata or {}).get("title") or "").strip()
+                snippets: List[str] = []
+                for idx in range(min(3, page_count)):
+                    txt = (doc[idx].get_text("text") or "").strip()
+                    if txt:
+                        snippets.append(re.sub(r"\s+", " ", txt)[:400])
+                catalog.append(
+                    {
+                        "filename": pdf_path.name,
+                        "title": title or pdf_path.stem,
+                        "pages": page_count,
+                        "excerpt": " | ".join(snippets)[:800],
+                    }
+                )
+        except Exception:
+            continue
+
+    _PDF_CATALOG_CACHE = catalog
+    return catalog
+
+
+def read_pdf_pages(filename: str, start_page: int = 1, end_page: int = 3) -> str:
+    """安全翻閱官方 PDF 指定頁碼區間（限制單次最多翻閱 8 頁以防上下文膨脹）。"""
+    import pymupdf
+
+    safe_name = Path(filename).name
+    pdf_path = Path(config.RAW_PDF_DIR) / safe_name
+    if not pdf_path.exists():
+        return f"找不到官方 PDF：{safe_name}"
+
+    start_idx = max(1, int(start_page))
+    end_idx = min(start_idx + _MAX_PAGES_PER_READ - 1, max(start_idx, int(end_page)))
+
+    pages_out: List[str] = []
+    with pymupdf.open(str(pdf_path)) as doc:
+        total = len(doc)
+        end_idx = min(end_idx, total)
+        for pno in range(start_idx, end_idx + 1):
+            text = (doc[pno - 1].get_text("text") or "").strip()
+            pages_out.append(
+                f"--- [來源: {safe_name}, 第 {pno} 頁] ---\n{text[:_MAX_CHARS_PER_PAGE]}"
+            )
+    return "\n\n".join(pages_out)
+
+
+class ProductResearchAgent:
+    """多輪自主深度研究與防幻覺驗證代理（泛化版）。"""
+
+    def __init__(
+        self,
+        primary_store: HybridVectorStore,
+        auditor: GroundingAuditor,
+        persona: str,
+        llm_caller: Callable[[str, str], str],
+    ) -> None:
+        self.primary_store = primary_store
+        self.auditor = auditor
+        self.persona = persona
+        self.llm_caller = llm_caller
+
+    def _expand_followup_queries(self, query: str, initial_contexts: List[Dict[str, Any]]) -> List[str]:
+        """依據使用者提問與初檢結果，規劃最多 2 組補充查證查詢（含英文原廠關鍵字）。"""
+        catalog_preview = ", ".join(item["filename"] for item in get_pdf_catalog()[:8])
+        planner_prompt = (
+            f"你是 {config.PRODUCT_NAME} 檢索策略規劃師。\n"
+            f"可用官方 PDF：{catalog_preview or '無'}\n"
+            "請針對使用者問題，產出最多 2 個互補的精準技術檢索詞（優先英文原廠術語或指令名），"
+            "回傳純 JSON 字串陣列，例如 [\"query1\", \"query2\"]，不要加其他文字。"
+        )
+        try:
+            raw = self.llm_caller(planner_prompt, query)
+            match = re.search(r"\[[\s\S]*?\]", raw)
+            if match:
+                parsed = json.loads(match.group(0))
+                if isinstance(parsed, list):
+                    return [str(q).strip() for q in parsed if str(q).strip()][:2]
+        except Exception:
+            pass
+        return []
+
+    def run_research(
+        self,
+        query: str,
+        initial_contexts: List[Dict[str, Any]],
+        system_prompt_builder: Callable[[List[Dict[str, Any]]], str],
+        status_callback: Optional[Callable[[str, str], None]] = None,
+        max_rounds: int = config.RESEARCH_MAX_ROUNDS,
+    ) -> Tuple[str, List[Dict[str, Any]], Dict[str, Any]]:
+        """執行多輪補充檢索、專家草稿生成與防幻覺強制重寫迴圈。"""
+        merged: List[Dict[str, Any]] = list(initial_contexts)
+        seen_ids = {str(c.get("id", idx)) for idx, c in enumerate(merged)}
+
+        if status_callback:
+            status_callback("research", "正在啟動多輪深度研究與跨文件交叉查證...")
+
+        followup_queries = self._expand_followup_queries(query, initial_contexts)
+        for round_idx, fq in enumerate(followup_queries[: max(1, max_rounds - 2)], start=1):
+            if status_callback:
+                status_callback("research", f"深度研究第 {round_idx} 輪補充檢索：{fq}")
+            hits = self.primary_store.hybrid_search(query=fq, top_k=5)
+            for item in hits:
+                cid = str(item.get("id", ""))
+                if cid and cid not in seen_ids:
+                    seen_ids.add(cid)
+                    merged.append(item)
+
+        if status_callback:
+            status_callback("generating", "彙整多輪檢索證據並撰寫原廠級解答...")
+
+        sys_prompt = system_prompt_builder(merged)
+        answer = self.llm_caller(sys_prompt, query)
+        audit = self.auditor.audit_answer(answer)
+
+        # 若未通過防幻覺審計（例如漏附來源標籤或命中禁用指令），強制執行 1 次修正重寫
+        if not audit.get("passed", True):
+            if status_callback:
+                status_callback("auditing", "偵測到引述或指令合規異常，正在執行防幻覺自動修正...")
+            fix_instruction = (
+                f"{sys_prompt}\n\n"
+                "【防幻覺強制修正指令】\n"
+                f"上一版草稿未通過稽核，違規項目：{audit.get('violations', [])}。\n"
+                "請重新撰寫完整繁體中文回答，移除所有禁用指令，並確保每個關鍵技術結論後方均附帶合法來源標籤。"
+            )
+            answer = self.llm_caller(fix_instruction, query)
+            audit = self.auditor.audit_answer(answer)
+
+        return answer, merged, audit

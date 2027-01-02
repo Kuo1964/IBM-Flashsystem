@@ -1,0 +1,58 @@
+"""
+企業級認證、審核制註冊、暴力破解鎖定與 JWT 即時撤銷安全測試
+"""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from auth import AuthManager
+
+
+class TestAuthSecurity(unittest.TestCase):
+    """驗證 AuthManager 核心安全防線。"""
+
+    def setUp(self) -> None:
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        self.db_path = Path(self.tmp_dir.name) / "test_auth.db"
+        self.auth = AuthManager(db_path=self.db_path)
+
+    def tearDown(self) -> None:
+        self.tmp_dir.cleanup()
+
+    def test_pending_user_blocked_until_approved(self) -> None:
+        user = self.auth.register_user("user@example.com", "StrongPass!123", "測試工程師")
+        self.assertEqual(user["status"], "pending")
+        with self.assertRaises(PermissionError):
+            self.auth.authenticate("user@example.com", "StrongPass!123")
+
+        self.auth.set_user_status(int(user["id"]), "approved")
+        token_info = self.auth.authenticate("user@example.com", "StrongPass!123")
+        verified = self.auth.verify_token(token_info["access_token"])
+        self.assertEqual(verified["email"], "user@example.com")
+
+    def test_suspend_revokes_existing_jwt_immediately(self) -> None:
+        user = self.auth.register_user("rev@example.com", "StrongPass!123", "工程師")
+        self.auth.set_user_status(int(user["id"]), "approved")
+        token = self.auth.authenticate("rev@example.com", "StrongPass!123")["access_token"]
+
+        self.auth.set_user_status(int(user["id"]), "suspended")
+        with self.assertRaises(PermissionError):
+            self.auth.verify_token(token)
+
+    def test_brute_force_lockout(self) -> None:
+        user = self.auth.register_user("lock@example.com", "RightPass!123", "工程師")
+        self.auth.set_user_status(int(user["id"]), "approved")
+        for _ in range(self.auth.max_failures):
+            with self.assertRaises(PermissionError):
+                self.auth.authenticate("lock@example.com", "WrongPass")
+
+        with self.assertRaises(PermissionError) as ctx:
+            self.auth.authenticate("lock@example.com", "RightPass!123")
+        self.assertIn("鎖定", str(ctx.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

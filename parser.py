@@ -4,6 +4,7 @@ IBM FlashSystem 專家系統 - 文件與圖片解析器 (支援動態 JS/SPA 網
 
 import hashlib
 import io
+import re
 from pathlib import Path
 from typing import List, Dict, Any, Tuple, Set
 from urllib.parse import urlparse, urljoin
@@ -13,6 +14,97 @@ import httpx
 from bs4 import BeautifulSoup
 
 import config
+
+# IBM Docs 連結、版本號與樣板文字正規化規則（對齊 Storage Scale 去重標準）
+_DOCS_LINK_MARKER = "](/docs/en/"
+_MD_LINK_URL_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+_ABS_URL_RE = re.compile(r"https?://\S+")
+_VERSION_NORM_RE = re.compile(
+    r"\b(?:[789]\.[0-9]+(?:\.[0-9]+)*)\b|\b(?:[789]\.[0-9]\.x)\b",
+    re.IGNORECASE,
+)
+_IBM_TOC_CHROME_PHRASES = (
+    "Close table of contents",
+    "Show full table of contents",
+    "Filter on titles",
+    "Change version",
+)
+_TRACKING_NOISE_RE = re.compile(
+    r"(?:"
+    r"partners\.tremorhub\.com|image2\.pubmatic\.com|bat\.bing\.com|id\.rlcdn\.com|"
+    r"dsum-sec\.casalemedia\.com|googleads\.g\.doubleclick\.net|"
+    r"truste_domain_list|msclkid=|evt=pageLoad|cookie preferences will be shared|"
+    r"Accept All\s+More options|Cookie Preferences"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def is_tracking_noise_line(line: str) -> bool:
+    """判斷單行文字是否為第三方廣告追蹤像素、URL 追蹤參數或 Cookie 隱私橫幅。"""
+    return bool(line and _TRACKING_NOISE_RE.search(line))
+
+
+_IBM_BOILERPLATE_RE = re.compile(
+    r"(?:"
+    r"!\[\]\(https?://(?:partners\.tremorhub\.com|image2\.pubmatic\.com|bat\.bing\.com|id\.rlcdn\.com|dsum-sec\.casalemedia\.com|googleads\.g\.doubleclick\.net)[^)]*\)"
+    r"|[^\n]*(?:truste_domain_list|cookie preferences will be shared|Accept All\s+More options)[^\n]*"
+    r"|team\.\s*Your comment was saved locally, if not in an incognito browser, and will be available when attempting to submit feedback again\."
+    r"|Your comment was saved locally, if not in an incognito browser, and will be available when attempting to submit feedback again\."
+    r"|Thank you for your submission\.\s*Submissions are limited to 1 per day per topic\."
+    r"|Error submitting rating\s*There has been an error sending your[^\n]*"
+    r"|Please try again later\."
+    r"|Focus sentinel"
+    r"|Close table of contents"
+    r"|Show full table of contents"
+    r"|Filter on titles"
+    r"|Dark mode"
+    r"|My IBM\s+Log in"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def strip_ibm_boilerplate(text: str) -> str:
+    """剝除 IBM Docs 固定頁首／頁尾與 UI 外框樣板文字，保留實質技術內文。"""
+    if not text:
+        return ""
+    cleaned = _IBM_BOILERPLATE_RE.sub("", text)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    return cleaned.strip()
+
+
+def is_toc_nav_chunk(text: str) -> bool:
+    """判斷切片是否為 IBM Docs 左側目錄樹（TOC）或純導覽連結清單垃圾。"""
+    if not text:
+        return True
+    stripped = text.strip()
+    if len(stripped) < 30:
+        return True
+    # 若單一切片含 3 個以上 /docs/en/ Markdown 連結，檢查剝除連結與外框後是否仍具實質技術本文
+    if stripped.count(_DOCS_LINK_MARKER) >= 3:
+        without_links = _MD_LINK_URL_RE.sub("", strip_ibm_boilerplate(stripped))
+        without_links = re.sub(r"[-*•]\s*", " ", without_links)
+        without_links = re.sub(r"\s+", " ", without_links).strip()
+        if len(without_links) < 120:
+            return True
+    # 同時包含多個 IBM Docs TOC 外框詞，且移除外框與連結後幾乎無技術本文
+    chrome_hits = sum(1 for phrase in _IBM_TOC_CHROME_PHRASES if phrase in stripped)
+    if chrome_hits >= 2:
+        body_only = _MD_LINK_URL_RE.sub("", strip_ibm_boilerplate(stripped))
+        body_only = re.sub(r"\s+", " ", body_only).strip()
+        if len(body_only) < 120:
+            return True
+    return False
+
+
+def compute_chunk_dedup_hash(text: str) -> str:
+    """正規化 Markdown 連結 URL、絕對網址、版本號與空白後計算 SHA-256 內容去重雜湊（跨版本重複只留最新一版）。"""
+    no_md_urls = _MD_LINK_URL_RE.sub(r"\1", text or "")
+    no_abs_urls = _ABS_URL_RE.sub("<URL>", no_md_urls)
+    no_ver = _VERSION_NORM_RE.sub("<VER>", no_abs_urls)
+    normalized = re.sub(r"\s+", " ", no_ver).strip().lower()
+    return hashlib.sha256(normalized.encode("utf-8", errors="ignore")).hexdigest()
 
 def calculate_file_hash(file_path: Path) -> str:
     """計算檔案的 SHA-256 Hash 值，用於增量更新比對"""
@@ -215,7 +307,7 @@ def fetch_rendered_html_with_playwright(url: str) -> str:
 
 
 def extract_clean_page_content(html_content: str) -> Tuple[str, List[str]]:
-    """從 HTML 內文中提取純文字與所有包含的超連結"""
+    """從 HTML 內文中優先鎖定正文容器並提取純文字與超連結，排除左側 TOC 導覽樹。"""
     from bs4 import BeautifulSoup
     import markdownify
     
@@ -227,15 +319,27 @@ def extract_clean_page_content(html_content: str) -> Tuple[str, List[str]]:
         if href and not href.startswith(("#", "javascript:", "mailto:", "tel:")):
             links.append(href)
 
-    for element in soup(["script", "style", "nav", "footer", "header", "aside"]):
+    for element in soup(["script", "style", "noscript", "svg", "nav", "footer", "header", "aside"]):
         element.decompose()
+    for role_nav in soup.find_all(attrs={"role": ["navigation", "banner", "contentinfo"]}):
+        role_nav.decompose()
 
-    md_text = markdownify.markdownify(str(soup), heading_style="ATX", escape_asterisks=False, bullets="-")
+    # 優先擷取主內容區，避免 IBM Docs Carbon side-nav TOC 整棵樹被轉成 Markdown
+    main_node = (
+        soup.find("article")
+        or soup.find("main")
+        or soup.find(id=re.compile(r"maincontent|content|topic-content", re.IGNORECASE))
+        or soup.body
+        or soup
+    )
+
+    md_text = markdownify.markdownify(str(main_node), heading_style="ATX", escape_asterisks=False, bullets="-")
     
     if "403: Forbidden" in md_text and "The page you requested cannot be displayed" in md_text:
         print(f"  [防護攔截] 網頁回傳 WAF 403 Forbidden，拋棄無效 Chunk 以免污染資料庫。")
         return "", []
     
+    md_text = strip_ibm_boilerplate(md_text)
     lines = [line.strip() for line in md_text.splitlines()]
     clean_lines = []
     for line in lines:

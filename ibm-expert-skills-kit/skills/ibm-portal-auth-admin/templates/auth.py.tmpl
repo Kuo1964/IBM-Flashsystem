@@ -1,0 +1,165 @@
+"""
+審核制使用者認證與權限模組 (Auth Manager)
+支援 pending 審核制、PBKDF2-HMAC-SHA256 加鹽雜湊、JWT + token_version 即時撤銷與暴力破解鎖定。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+import secrets
+import sqlite3
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import jwt
+
+import config
+
+
+class AuthManager:
+    """企業級使用者認證、審核與 JWT 生命週期管理器。"""
+
+    def __init__(self, db_path: Path = config.AUDIT_DB_PATH) -> None:
+        self.db_path: Path = db_path
+        self.jwt_secret: str = self._load_or_create_jwt_secret()
+        portal_cfg = config.PROFILE.get("portal", {})
+        self.require_approval: bool = bool(portal_cfg.get("require_admin_approval", True))
+        self.max_failures: int = int(portal_cfg.get("max_login_failures", 5))
+        self.lockout_minutes: int = int(portal_cfg.get("lockout_minutes", 15))
+        self._init_tables()
+
+    def _load_or_create_jwt_secret(self) -> str:
+        """從環境變數或專案本地私密檔讀取 JWT 簽章密鑰。"""
+        env_secret = os.getenv("JWT_SECRET", "").strip()
+        if env_secret:
+            return env_secret
+        secret_file = config.BASE_DIR / ".jwt_secret"
+        if secret_file.exists():
+            return secret_file.read_text(encoding="utf-8").strip()
+        new_secret = secrets.token_hex(32)
+        secret_file.write_text(new_secret, encoding="utf-8")
+        os.chmod(secret_file, 0o600)
+        return new_secret
+
+    def _init_tables(self) -> None:
+        """初始化 SQLite 使用者資料表。"""
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS users (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    email TEXT UNIQUE NOT NULL,
+                    display_name TEXT NOT NULL,
+                    password_hash TEXT NOT NULL,
+                    role TEXT NOT NULL DEFAULT 'user',
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    token_version INTEGER NOT NULL DEFAULT 1,
+                    failed_attempts INTEGER NOT NULL DEFAULT 0,
+                    locked_until REAL DEFAULT 0,
+                    created_at TEXT NOT NULL
+                );
+                """
+            )
+            conn.commit()
+
+    @staticmethod
+    def hash_password(password: str) -> str:
+        """以隨機 16 bytes 鹽值與 PBKDF2-HMAC-SHA256 產生密碼雜湊。"""
+        salt = secrets.token_hex(16)
+        digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000)
+        return f"{salt}${digest.hex()}"
+
+    @staticmethod
+    def verify_password(password: str, stored_hash: str) -> bool:
+        """常數時間比對密碼雜湊，防止計時攻擊。"""
+        if "$" not in stored_hash:
+            return False
+        salt, expected = stored_hash.split("$", 1)
+        actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000).hex()
+        return hmac.compare_digest(actual, expected)
+
+    def register_user(self, email: str, password: str, display_name: str, role: str = "user") -> Dict[str, Any]:
+        """建立新帳號；一般帳號預設狀態為 pending 需管理員核准。"""
+        norm_email = email.strip().lower()
+        status = "approved" if (role == "admin" or not self.require_approval) else "pending"
+        now_iso = datetime.now(timezone.utc).isoformat()
+        with sqlite3.connect(self.db_path) as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO users (email, display_name, password_hash, role, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (norm_email, display_name.strip(), self.hash_password(password), role, status, now_iso),
+            )
+            conn.commit()
+            user_id = cur.lastrowid
+        return {"id": user_id, "email": norm_email, "role": role, "status": status}
+
+    def authenticate(self, email: str, password: str) -> Dict[str, Any]:
+        """驗證帳密、檢查暴力破解鎖定與審核狀態，成功時簽發 JWT。"""
+        norm_email = email.strip().lower()
+        now_ts = time.time()
+        with sqlite3.connect(self.db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            row = conn.execute("SELECT * FROM users WHERE email = ?", (norm_email,)).fetchone()
+            if not row:
+                raise PermissionError("帳號或密碼錯誤")
+            if float(row["locked_until"] or 0) > now_ts:
+                raise PermissionError("登入失敗次數過多，帳號暫時鎖定")
+            if not self.verify_password(password, str(row["password_hash"])):
+                attempts = int(row["failed_attempts"]) + 1
+                locked_until = now_ts + self.lockout_minutes * 60 if attempts >= self.max_failures else 0
+                conn.execute(
+                    "UPDATE users SET failed_attempts = ?, locked_until = ? WHERE id = ?",
+                    (attempts, locked_until, row["id"]),
+                )
+                conn.commit()
+                raise PermissionError("帳號或密碼錯誤")
+            if row["status"] != "approved":
+                raise PermissionError(f"帳號目前狀態為 {row['status']}，尚未通過管理員核准")
+
+            conn.execute("UPDATE users SET failed_attempts = 0, locked_until = 0 WHERE id = ?", (row["id"],))
+            conn.commit()
+
+            payload = {
+                "sub": str(row["id"]),
+                "email": row["email"],
+                "role": row["role"],
+                "tv": int(row["token_version"]),
+                "exp": datetime.now(timezone.utc) + timedelta(hours=12),
+            }
+            token = jwt.encode(payload, self.jwt_secret, algorithm="HS256")
+            return {"access_token": token, "token_type": "bearer", "role": row["role"]}
+
+    def verify_token(self, token: str) -> Dict[str, Any]:
+        """驗證 JWT 簽章與資料庫即時 token_version。"""
+        payload = jwt.decode(token, self.jwt_secret, algorithms=["HS256"])
+        with sqlite3.connect(self.db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            row = conn.execute("SELECT id, email, role, status, token_version FROM users WHERE id = ?", (int(payload["sub"]),)).fetchone()
+        if not row or row["status"] != "approved" or int(row["token_version"]) != int(payload.get("tv", -1)):
+            raise PermissionError("憑證已失效或帳號已停權")
+        return dict(row)
+
+    def set_user_status(self, user_id: int, status: str) -> None:
+        """管理員變更帳號狀態；若非 approved 則遞增 token_version 立即撤銷舊憑證。"""
+        bump = 1 if status != "approved" else 0
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute(
+                "UPDATE users SET status = ?, token_version = token_version + ? WHERE id = ?",
+                (status, bump, user_id),
+            )
+            conn.commit()
+
+    def list_users(self) -> List[Dict[str, Any]]:
+        """列出所有使用者供管理員後台檢視。"""
+        with sqlite3.connect(self.db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                "SELECT id, email, display_name, role, status, created_at FROM users ORDER BY id DESC"
+            ).fetchall()
+        return [dict(r) for r in rows]

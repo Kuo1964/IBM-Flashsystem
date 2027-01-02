@@ -1,0 +1,343 @@
+"""
+增量式文件解析與三層物理隔離知識庫入庫管線 (PDF + IBM Docs Markdown 快取)
+核心機制：
+1. manifest.json 檔案層級 SHA-256 雜湊去重。
+2. global_content_hashes.json Chunk 層級全域跨版本正規化內容雜湊去重（重複命令／錯誤碼只保留最新版）。
+3. IncrementalBatchWriter：每累積滿 flush_threshold（預設 100 筆）去重切片即強制寫入 ChromaDB + SQLite FTS5，
+   並以原子寫入（先寫 .tmp 再 replace）同步落盤 manifest.json、global_content_hashes.json 與 ingest_checkpoint.json，
+   支援任意時刻中斷後無縫斷點續傳。
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Set, Tuple
+
+import config
+from vector_store import HybridVectorStore
+
+GLOBAL_HASHES_PATH: Path = config.LOCAL_DATA_DIR / "global_content_hashes.json"
+INGEST_CHECKPOINT_PATH: Path = config.LOCAL_DATA_DIR / "ingest_checkpoint.json"
+DEFAULT_FLUSH_THRESHOLD: int = config.FLUSH_THRESHOLD
+_MD_LINK_URL_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+
+
+def _compile_version_patterns() -> List[re.Pattern[str]]:
+    """自 product_profile.yaml 載入跨版本去重用正規化正則清單。"""
+    raw_patterns = config.PROFILE.get("crawler", {}).get(
+        "version_normalize_patterns",
+        [r"\bv[0-9]+r[0-9]+\b", r"\b[0-9]+\.[0-9]+(?:\.[0-9]+)+\b"],
+    )
+    compiled: List[re.Pattern[str]] = []
+    for pat in raw_patterns:
+        try:
+            compiled.append(re.compile(str(pat), re.IGNORECASE))
+        except re.error:
+            continue
+    return compiled
+
+
+_VERSION_PATTERNS: List[re.Pattern[str]] = _compile_version_patterns()
+
+
+def compute_sha256(data: bytes) -> str:
+    """計算二進位內容的 SHA-256 雜湊值。"""
+    return hashlib.sha256(data).hexdigest()
+
+
+def compute_chunk_dedup_hash(text: str) -> str:
+    """正規化連結 URL 與版本號後計算 Chunk 去重雜湊（跨版本重複段落只留最新一版）。"""
+    cleaned = _MD_LINK_URL_RE.sub(r"\1", text)
+    for pattern in _VERSION_PATTERNS:
+        cleaned = pattern.sub("<VER>", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip().lower()
+    return hashlib.sha256(cleaned.encode("utf-8")).hexdigest()
+
+
+def _atomic_write_json(path: Path, payload: Any) -> None:
+    """以原子寫入（先寫暫存檔再取代）落盤 JSON，防止中斷造成設定檔損毀。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+    tmp_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp_path.replace(path)
+
+
+def load_global_hashes(path: Path = GLOBAL_HASHES_PATH) -> Set[str]:
+    """讀取全域 Chunk 內容去重雜湊集合。"""
+    if not path.exists():
+        return set()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return set(data) if isinstance(data, list) else set()
+    except Exception:
+        return set()
+
+
+def save_global_hashes(hashes: Set[str], path: Path = GLOBAL_HASHES_PATH) -> None:
+    """原子儲存全域 Chunk 內容去重雜湊集合。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+    tmp_path.write_text(json.dumps(sorted(hashes), ensure_ascii=False), encoding="utf-8")
+    tmp_path.replace(path)
+
+
+def load_manifest(path: Path = config.MANIFEST_FILE) -> Dict[str, Any]:
+    """讀取增量入庫紀錄檔 manifest.json。"""
+    if not path.exists():
+        return {"pdfs": {}, "urls": {}, "web_cache": {}}
+    with open(path, "r", encoding="utf-8") as fh:
+        data = json.load(fh)
+    data.setdefault("pdfs", {})
+    data.setdefault("urls", {})
+    data.setdefault("web_cache", {})
+    return data
+
+
+def save_manifest(manifest: Dict[str, Any], path: Path = config.MANIFEST_FILE) -> None:
+    """原子儲存增量入庫紀錄檔 manifest.json。"""
+    _atomic_write_json(path, manifest)
+
+
+def save_ingest_checkpoint(state: Dict[str, Any], path: Path = INGEST_CHECKPOINT_PATH) -> None:
+    """記錄最新入庫斷點時間與累積批次統計，便於監控與中斷恢復。"""
+    payload = dict(state)
+    payload["updated_at"] = datetime.now(timezone.utc).isoformat()
+    _atomic_write_json(path, payload)
+
+
+def filter_duplicate_records(
+    records: List[Dict[str, Any]],
+    global_hashes: Set[str],
+) -> Tuple[List[Dict[str, Any]], int]:
+    """依全域內容雜湊過濾重複切片，回傳 (保留切片, 去重跳過數)。"""
+    kept: List[Dict[str, Any]] = []
+    skipped = 0
+    for rec in records:
+        h = compute_chunk_dedup_hash(str(rec.get("content", "")))
+        if h in global_hashes:
+            skipped += 1
+            continue
+        global_hashes.add(h)
+        kept.append(rec)
+    return kept, skipped
+
+
+def split_text_chunks(
+    text: str,
+    chunk_size: int = config.CHUNK_SIZE,
+    overlap: int = config.CHUNK_OVERLAP,
+) -> List[str]:
+    """以滑動視窗切割文字，避免切斷關鍵技術段落。"""
+    cleaned = text.strip()
+    if not cleaned:
+        return []
+    chunks: List[str] = []
+    start = 0
+    step = max(1, chunk_size - overlap)
+    while start < len(cleaned):
+        chunk = cleaned[start : start + chunk_size].strip()
+        if chunk:
+            chunks.append(chunk)
+        start += step
+    return chunks
+
+
+class IncrementalBatchWriter:
+    """
+    緩衝批次寫入器：每累積滿 flush_threshold（預設 100 筆）去重切片即寫入向量庫與 FTS5，
+    並以原子方式同步落盤 manifest.json、global_content_hashes.json 與 ingest_checkpoint.json。
+    """
+
+    def __init__(
+        self,
+        store: HybridVectorStore,
+        manifest: Dict[str, Any],
+        global_hashes: Set[str],
+        flush_threshold: int = DEFAULT_FLUSH_THRESHOLD,
+        manifest_path: Path = config.MANIFEST_FILE,
+        hashes_path: Path = GLOBAL_HASHES_PATH,
+        checkpoint_path: Path = INGEST_CHECKPOINT_PATH,
+    ) -> None:
+        self.store = store
+        self.manifest = manifest
+        self.global_hashes = global_hashes
+        self.flush_threshold = max(1, flush_threshold)
+        self.manifest_path = manifest_path
+        self.hashes_path = hashes_path
+        self.checkpoint_path = checkpoint_path
+        self._buffer: List[Dict[str, Any]] = []
+        self._pending_manifest_entries: List[Tuple[str, str, str]] = []
+        self.total_written: int = 0
+        self.total_skipped_dup: int = 0
+        self.flush_count: int = 0
+
+    def add_document_chunks(
+        self,
+        records: List[Dict[str, Any]],
+        manifest_section: str,
+        manifest_key: str,
+        file_hash: str,
+    ) -> None:
+        """加入單一來源檔案之切片至緩衝區；滿 100 筆即自動 flush 並落盤斷點。"""
+        unique_records, skipped = filter_duplicate_records(records, self.global_hashes)
+        self.total_skipped_dup += skipped
+        self._buffer.extend(unique_records)
+        self._pending_manifest_entries.append((manifest_section, manifest_key, file_hash))
+        if len(self._buffer) >= self.flush_threshold:
+            self.flush()
+
+    def flush(self) -> int:
+        """將緩衝區內所有切片寫入資料庫並原子落盤斷點，回傳本次寫入筆數。"""
+        if not self._buffer and not self._pending_manifest_entries:
+            return 0
+        written = 0
+        if self._buffer:
+            self.store.upsert_chunks(self._buffer)
+            written = len(self._buffer)
+            self.total_written += written
+            self._buffer.clear()
+
+        for section, key, file_hash in self._pending_manifest_entries:
+            self.manifest.setdefault(section, {})[key] = file_hash
+        self._pending_manifest_entries.clear()
+
+        self.flush_count += 1
+        save_manifest(self.manifest, self.manifest_path)
+        save_global_hashes(self.global_hashes, self.hashes_path)
+        save_ingest_checkpoint(
+            {
+                "product_id": config.PRODUCT_ID,
+                "flush_count": self.flush_count,
+                "total_written": self.total_written,
+                "total_skipped_dup": self.total_skipped_dup,
+                "flush_threshold": self.flush_threshold,
+            },
+            self.checkpoint_path,
+        )
+        return written
+
+
+def ingest_pdfs(writer: IncrementalBatchWriter) -> None:
+    """解析 raw_data/pdfs/ 下所有未處理或已更新之官方 PDF，交由批次寫入器斷點入庫。"""
+    import pymupdf
+
+    for pdf_path in sorted(config.RAW_PDF_DIR.glob("*.pdf")):
+        file_hash = compute_sha256(pdf_path.read_bytes())
+        if writer.manifest.get("pdfs", {}).get(pdf_path.name) == file_hash:
+            continue
+
+        records: List[Dict[str, Any]] = []
+        with pymupdf.open(pdf_path) as doc:
+            for page_idx, page in enumerate(doc, start=1):
+                page_text = page.get_text("text") or ""
+                for chunk_idx, chunk in enumerate(split_text_chunks(page_text)):
+                    doc_id = f"pdf_{pdf_path.stem}_p{page_idx}_c{chunk_idx}"
+                    records.append(
+                        {
+                            "id": doc_id,
+                            "content": chunk,
+                            "metadata": {
+                                "source": pdf_path.name,
+                                "source_type": "pdf",
+                                "page": page_idx,
+                                "product_id": config.PRODUCT_ID,
+                            },
+                        }
+                    )
+        writer.add_document_chunks(records, "pdfs", pdf_path.name, file_hash)
+
+
+def ingest_web_cache(writer: IncrementalBatchWriter) -> None:
+    """依版本由新到舊排序讀取 raw_data/web_cache/*.md，進行跨版本去重與每 100 筆斷點入庫。"""
+    cache_dir = config.RAW_WEB_CACHE_DIR
+    if not cache_dir.exists():
+        return
+
+    seed_order = {
+        u: idx for idx, u in enumerate(config.PROFILE.get("sources", {}).get("ibm_docs_urls", []))
+    }
+
+    def _sort_key(md_path: Path) -> Tuple[int, str]:
+        meta_path = md_path.with_suffix(".json")
+        if meta_path.exists():
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                return (seed_order.get(str(meta.get("seed", "")), 999), md_path.name)
+            except Exception:
+                pass
+        return (999, md_path.name)
+
+    for md_path in sorted(cache_dir.glob("*.md"), key=_sort_key):
+        raw_bytes = md_path.read_bytes()
+        file_hash = compute_sha256(raw_bytes)
+        if writer.manifest.get("web_cache", {}).get(md_path.name) == file_hash:
+            continue
+
+        source_url = md_path.name
+        meta_path = md_path.with_suffix(".json")
+        if meta_path.exists():
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                source_url = str(meta.get("url", md_path.name))
+            except Exception:
+                pass
+
+        text = raw_bytes.decode("utf-8", errors="ignore")
+        records: List[Dict[str, Any]] = []
+        for idx, chunk in enumerate(split_text_chunks(text)):
+            records.append(
+                {
+                    "id": f"web_{md_path.stem}_c{idx}",
+                    "content": chunk,
+                    "metadata": {
+                        "source": source_url,
+                        "source_type": "web",
+                        "page": 0,
+                        "product_id": config.PRODUCT_ID,
+                    },
+                }
+            )
+        writer.add_document_chunks(records, "web_cache", md_path.name, file_hash)
+
+
+def main() -> None:
+    """增量斷點入庫命令列入口。"""
+    parser = argparse.ArgumentParser(description="IBM 產品知識庫增量斷點入庫工具")
+    parser.add_argument("--mode", choices=["all", "pdf", "web"], default="all")
+    parser.add_argument(
+        "--flush-size",
+        type=int,
+        default=DEFAULT_FLUSH_THRESHOLD,
+        help="每累積幾筆去重切片即強制寫入與落盤斷點（預設 100）",
+    )
+    args = parser.parse_args()
+
+    store = HybridVectorStore()
+    manifest = load_manifest()
+    global_hashes = load_global_hashes()
+    writer = IncrementalBatchWriter(
+        store=store,
+        manifest=manifest,
+        global_hashes=global_hashes,
+        flush_threshold=args.flush_size,
+    )
+
+    if args.mode in ("all", "web"):
+        ingest_web_cache(writer)
+    if args.mode in ("all", "pdf"):
+        ingest_pdfs(writer)
+    writer.flush()
+
+    print(
+        f"✅ 入庫完成 | 寫入切片：{writer.total_written} | "
+        f"跨版去重略過：{writer.total_skipped_dup} | 斷點批次數：{writer.flush_count}"
+    )
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,128 @@
+"""
+SQLite 全量問答審計與多產品隔離會話管理模組 (Audit Logger)
+記錄 product_id、對話內容、引用來源 JSON、審計結果與耗時，供管理員依產品分類稽核查閱。
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import config
+
+
+class AuditLogger:
+    """企業級多產品問答審計日誌記錄器。"""
+
+    def __init__(self, db_path: Path = config.AUDIT_DB_PATH) -> None:
+        self.db_path: Path = db_path
+        self._init_tables()
+
+    def _init_tables(self) -> None:
+        """建立並相容升級審計日誌資料表（確保含 product_id 欄位）。"""
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS audit_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    product_id TEXT NOT NULL DEFAULT '',
+                    user_email TEXT NOT NULL,
+                    session_id TEXT NOT NULL,
+                    query TEXT NOT NULL,
+                    answer TEXT NOT NULL,
+                    sources_json TEXT NOT NULL,
+                    audit_passed INTEGER NOT NULL,
+                    elapsed_ms INTEGER NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                """
+            )
+            cols = {row[1] for row in conn.execute("PRAGMA table_info(audit_logs)").fetchall()}
+            if "product_id" not in cols:
+                conn.execute("ALTER TABLE audit_logs ADD COLUMN product_id TEXT NOT NULL DEFAULT ''")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_audit_product_user ON audit_logs(product_id, user_email, session_id);"
+            )
+            conn.commit()
+
+    def log_interaction(
+        self,
+        user_email: str,
+        session_id: str,
+        query: str,
+        answer: str,
+        sources: List[Dict[str, Any]],
+        audit_passed: bool,
+        elapsed_ms: int,
+        product_id: str = config.PRODUCT_ID,
+    ) -> None:
+        """寫入單筆問答稽核紀錄（綁定 product_id 確保多產品隔離）。"""
+        now_iso = datetime.now(timezone.utc).isoformat()
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute(
+                """
+                INSERT INTO audit_logs
+                (product_id, user_email, session_id, query, answer, sources_json, audit_passed, elapsed_ms, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    product_id,
+                    user_email,
+                    session_id,
+                    query,
+                    answer,
+                    json.dumps(sources, ensure_ascii=False),
+                    1 if audit_passed else 0,
+                    elapsed_ms,
+                    now_iso,
+                ),
+            )
+            conn.commit()
+
+    def list_recent(
+        self,
+        limit: int = 50,
+        product_id: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """查詢最新審計日誌，可選依 product_id 篩選。"""
+        with sqlite3.connect(self.db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            if product_id:
+                rows = conn.execute(
+                    "SELECT * FROM audit_logs WHERE product_id = ? ORDER BY id DESC LIMIT ?",
+                    (product_id, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM audit_logs ORDER BY id DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+        return [dict(r) for r in rows]
+
+    def list_user_sessions(
+        self,
+        user_email: str,
+        product_id: str = config.PRODUCT_ID,
+        limit: int = 30,
+    ) -> List[Dict[str, Any]]:
+        """查詢指定使用者於特定產品下的歷史會話摘要（多產品嚴格隔離）。"""
+        with sqlite3.connect(self.db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                """
+                SELECT session_id,
+                       MIN(query) AS title,
+                       MAX(created_at) AS last_active_at,
+                       COUNT(*) AS turns
+                FROM audit_logs
+                WHERE user_email = ? AND product_id = ?
+                GROUP BY session_id
+                ORDER BY last_active_at DESC
+                LIMIT ?
+                """,
+                (user_email, product_id, limit),
+            ).fetchall()
+        return [dict(r) for r in rows]

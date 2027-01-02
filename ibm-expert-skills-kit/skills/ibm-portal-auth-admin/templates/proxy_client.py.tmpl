@@ -1,0 +1,233 @@
+"""
+多產品共用 Web Portal 動態非同步代理客戶端 (Multi-Product Proxy Client)
+1. 動態讀取共用 portal_registry.yaml，支援將任意已註冊產品的 JSON / SSE / 靜態資源請求
+   無縫轉發至對應的本機或遠端 Spoke 微服務。
+2. 支援 Spoke 模式透過統一 Hub 入口的 /api/auth/me 驗證 SSO Bearer JWT（含 30 秒 TTL 快取），
+   全程對既有產品目錄與資料庫保持零侵入。
+"""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple
+
+import httpx
+import yaml
+from fastapi import HTTPException
+
+import config
+
+_TOKEN_CACHE: Dict[str, Tuple[Dict[str, Any], float]] = {}
+_TOKEN_CACHE_TTL_SECONDS: float = 30.0
+
+
+def _build_forward_headers(authorization: Optional[str] = None) -> Dict[str, str]:
+    """組裝轉發至上游服務的 HTTP 標頭。"""
+    headers: Dict[str, str] = {}
+    if authorization:
+        headers["Authorization"] = authorization
+    return headers
+
+
+def clear_token_cache(authorization: Optional[str] = None) -> None:
+    """清除指定或全部的 SSO Token 驗證快取。"""
+    if authorization:
+        _TOKEN_CACHE.pop(authorization, None)
+    else:
+        _TOKEN_CACHE.clear()
+
+
+def load_portal_registry(path: Path = config.PORTAL_REGISTRY_PATH) -> Dict[str, Any]:
+    """載入共用多產品註冊表；若尚未建立則以當前產品動態產生單一項目清單。"""
+    if path.exists():
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            if isinstance(data, dict) and isinstance(data.get("products"), list):
+                return data
+        except Exception:
+            pass
+
+    card = dict(config.PROFILE.get("portal", {}).get("product_card", {}))
+    return {
+        "portal_title": f"{config.PRODUCT_NAME} 技術專家系統",
+        "default_product": config.PRODUCT_ID,
+        "products": [
+            {
+                "id": config.PRODUCT_ID,
+                "name": config.PRODUCT_NAME,
+                "short_name": config.PRODUCT_SHORT_NAME,
+                "subtitle": card.get("subtitle", "IBM 原廠技術專家系統"),
+                "description": card.get("description", ""),
+                "badge": card.get("badge", "IBM Enterprise"),
+                "accent": card.get("accent", "#00f2fe"),
+                "upstream_url": "local",
+                "quick_prompts": list(card.get("quick_prompts", [])),
+            }
+        ],
+    }
+
+
+def register_product_entry(
+    entry: Dict[str, Any],
+    path: Path = config.PORTAL_REGISTRY_PATH,
+) -> Dict[str, Any]:
+    """於共用 portal_registry.yaml 中新增或更新一筆產品設定（原子寫入）。"""
+    registry = load_portal_registry(path)
+    products: List[Dict[str, Any]] = list(registry.get("products", []))
+    target_id = str(entry["id"]).strip().lower()
+    updated = False
+    for idx, item in enumerate(products):
+        if str(item.get("id", "")).strip().lower() == target_id:
+            products[idx] = {**item, **entry, "id": target_id}
+            updated = True
+            break
+    if not updated:
+        products.append({**entry, "id": target_id})
+
+    registry["products"] = products
+    if not registry.get("default_product"):
+        registry["default_product"] = target_id
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+    tmp_path.write_text(
+        yaml.safe_dump(registry, allow_unicode=True, sort_keys=False),
+        encoding="utf-8",
+    )
+    tmp_path.replace(path)
+    return registry
+
+
+def resolve_upstream_url(
+    product_id: str,
+    path: Path = config.PORTAL_REGISTRY_PATH,
+) -> str:
+    """查詢指定 product_id 的上游位址；若由本機承載則回傳 'local'。"""
+    norm = product_id.strip().lower()
+    if norm == config.PRODUCT_ID.lower():
+        return "local"
+    registry = load_portal_registry(path)
+    for item in registry.get("products", []):
+        if str(item.get("id", "")).strip().lower() == norm:
+            return str(item.get("upstream_url", "local")).strip().rstrip("/")
+    raise HTTPException(status_code=404, detail=f"找不到已註冊的產品識別碼：{product_id}")
+
+
+async def check_upstream_health(upstream_url: str, timeout: float = 2.0) -> bool:
+    """快速探測指定上游產品微服務是否線上。"""
+    if upstream_url == "local":
+        return True
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.get(f"{upstream_url.rstrip('/')}/api/health")
+            return resp.status_code == 200
+    except Exception:
+        return False
+
+
+async def verify_hub_token(
+    authorization: Optional[str],
+    hub_url: str = config.PORTAL_HUB_URL,
+) -> Dict[str, Any]:
+    """透過共用 Hub 的 /api/auth/me 驗證 Bearer JWT 並回傳使用者資訊（含 30 秒快取）。"""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="缺少認證憑證，請先登入統一入口帳號。")
+    if not hub_url:
+        raise HTTPException(status_code=500, detail="尚未設定 PORTAL_HUB_URL，無法執行 SSO 代理驗證。")
+
+    now = time.time()
+    cached = _TOKEN_CACHE.get(authorization)
+    if cached and cached[1] > now:
+        return cached[0]
+
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp = await client.get(
+                f"{hub_url.rstrip('/')}/api/auth/me",
+                headers=_build_forward_headers(authorization),
+            )
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"無法連線至共用認證 Hub ({hub_url})，請確認主入口服務已啟動。",
+        ) from exc
+
+    if resp.status_code == 401:
+        _TOKEN_CACHE.pop(authorization, None)
+        raise HTTPException(status_code=401, detail="登入憑證已過期或帳號已停權")
+    if resp.status_code >= 400:
+        raise HTTPException(status_code=resp.status_code, detail=resp.text)
+
+    payload = resp.json()
+    user_info = dict(payload.get("user", payload))
+    _TOKEN_CACHE[authorization] = (user_info, now + _TOKEN_CACHE_TTL_SECONDS)
+    return user_info
+
+
+async def proxy_json_request(
+    upstream_url: str,
+    method: str,
+    path: str,
+    authorization: Optional[str] = None,
+    params: Optional[Dict[str, Any]] = None,
+    json_body: Optional[Dict[str, Any]] = None,
+    timeout: float = 120.0,
+) -> Tuple[int, Any]:
+    """轉發 JSON API 請求至指定上游產品服務。"""
+    url = f"{upstream_url.rstrip('/')}{path}"
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.request(
+                method=method.upper(),
+                url=url,
+                headers=_build_forward_headers(authorization),
+                params=params,
+                json=json_body,
+            )
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"上游產品服務 ({upstream_url}) 暫時無法連線。",
+        ) from exc
+
+    try:
+        data: Any = resp.json()
+    except Exception:
+        data = {"detail": resp.text}
+    return resp.status_code, data
+
+
+async def proxy_sse_stream(
+    upstream_url: str,
+    path: str,
+    authorization: Optional[str],
+    json_body: Dict[str, Any],
+    timeout: float = 300.0,
+) -> AsyncGenerator[bytes, None]:
+    """零緩衝透傳指定上游產品服務的 SSE (text/event-stream) 串流。"""
+    url = f"{upstream_url.rstrip('/')}{path}"
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            async with client.stream(
+                "POST",
+                url,
+                headers={
+                    **_build_forward_headers(authorization),
+                    "Accept": "text/event-stream",
+                },
+                json=json_body,
+            ) as resp:
+                if resp.status_code >= 400:
+                    err_text = (await resp.aread()).decode("utf-8", errors="replace")
+                    yield (
+                        f'event: error\ndata: {{"detail": "上游服務異常 ({resp.status_code}): {err_text}"}}\n\n'
+                    ).encode("utf-8")
+                    return
+                async for chunk in resp.aiter_bytes():
+                    if chunk:
+                        yield chunk
+    except httpx.RequestError as exc:
+        yield (
+            f'event: error\ndata: {{"detail": "無法連線至上游產品服務 ({upstream_url}): {exc}"}}\n\n'
+        ).encode("utf-8")

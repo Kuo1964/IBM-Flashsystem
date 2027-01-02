@@ -1,0 +1,87 @@
+"""
+多產品共用 Web Portal 動態註冊、路由解析與會話隔離自動化測試
+"""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+import config
+import proxy_client
+from audit_logger import AuditLogger
+
+
+class TestMultiProductPortal(unittest.TestCase):
+    """驗證 portal_registry.yaml 動態新增產品與依 product_id 隔離審計／會話。"""
+
+    def test_dynamic_product_registration_and_routing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            reg_path = Path(tmp) / "portal_registry.yaml"
+            proxy_client.register_product_entry(
+                {
+                    "id": "product_alpha",
+                    "name": "IBM Product Alpha",
+                    "upstream_url": "http://127.0.0.1:8891",
+                },
+                path=reg_path,
+            )
+            proxy_client.register_product_entry(
+                {
+                    "id": "product_beta",
+                    "name": "IBM Product Beta",
+                    "upstream_url": "http://127.0.0.1:8892",
+                },
+                path=reg_path,
+            )
+
+            self.assertEqual(
+                proxy_client.resolve_upstream_url("product_alpha", path=reg_path),
+                "http://127.0.0.1:8891",
+            )
+            self.assertEqual(
+                proxy_client.resolve_upstream_url("product_beta", path=reg_path),
+                "http://127.0.0.1:8892",
+            )
+            self.assertEqual(
+                proxy_client.resolve_upstream_url(config.PRODUCT_ID, path=reg_path),
+                "local",
+            )
+
+    def test_audit_and_sessions_isolated_by_product(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "audit_test.db"
+            logger = AuditLogger(db_path=db_path)
+
+            logger.log_interaction(
+                user_email="user@example.com",
+                session_id="sess-1",
+                query="Alpha 問題",
+                answer="Alpha 回答 [來源: a.pdf, 第 1 頁]",
+                sources=[],
+                audit_passed=True,
+                elapsed_ms=120,
+                product_id="product_alpha",
+            )
+            logger.log_interaction(
+                user_email="user@example.com",
+                session_id="sess-2",
+                query="Beta 問題",
+                answer="Beta 回答 [來源: b.pdf, 第 2 頁]",
+                sources=[],
+                audit_passed=True,
+                elapsed_ms=150,
+                product_id="product_beta",
+            )
+
+            alpha_sessions = logger.list_user_sessions("user@example.com", product_id="product_alpha")
+            beta_sessions = logger.list_user_sessions("user@example.com", product_id="product_beta")
+            self.assertEqual(len(alpha_sessions), 1)
+            self.assertEqual(alpha_sessions[0]["session_id"], "sess-1")
+            self.assertEqual(len(beta_sessions), 1)
+            self.assertEqual(beta_sessions[0]["session_id"], "sess-2")
+
+
+if __name__ == "__main__":
+    unittest.main()

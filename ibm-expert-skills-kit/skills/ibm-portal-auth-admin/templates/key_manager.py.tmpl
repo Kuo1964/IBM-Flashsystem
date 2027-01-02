@@ -1,0 +1,53 @@
+"""
+BYOK (Bring Your Own Key) API 金鑰遮罩檢視與動態更新模組
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Dict
+
+import config
+
+
+def mask_key(raw: str) -> str:
+    """將 API Key 中段遮罩，僅保留前後少量字元供管理員辨識。"""
+    cleaned = raw.strip()
+    if len(cleaned) <= 8:
+        return "未設定" if not cleaned else "****"
+    return f"{cleaned[:4]}****{cleaned[-4:]}"
+
+
+def get_key_status() -> Dict[str, str]:
+    """回傳目前環境中各推論模型金鑰的遮罩狀態。"""
+    return {
+        "llm_provider": config.LLM_PROVIDER,
+        "gemini_api_key": mask_key(os.getenv("GEMINI_API_KEY", "")),
+        "openai_api_key": mask_key(os.getenv("OPENAI_API_KEY", "")),
+    }
+
+
+def update_env_keys(updates: Dict[str, str], env_path: Path = config.BASE_DIR / ".env") -> None:
+    """安全更新 .env 檔案並同步刷新目前程序環境變數與 config 模組。"""
+    allowed = {"LLM_PROVIDER", "GEMINI_API_KEY", "GEMINI_MODEL", "OPENAI_API_KEY", "OPENAI_MODEL"}
+    existing: Dict[str, str] = {}
+    if env_path.exists():
+        for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                existing[k.strip()] = v.strip()
+
+    for key, val in updates.items():
+        if key in allowed and val.strip():
+            existing[key] = val.strip()
+            os.environ[key] = val.strip()
+
+    lines = [f"{k}={v}" for k, v in existing.items()]
+    env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    os.chmod(env_path, 0o600)
+
+    config.LLM_PROVIDER = os.getenv("LLM_PROVIDER", config.LLM_PROVIDER)
+    config.GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", config.GEMINI_API_KEY)
+    config.OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", config.OPENAI_API_KEY)

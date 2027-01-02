@@ -1,0 +1,42 @@
+"""
+標準 FastMCP 伺服器 (MCP Server)
+嚴格呼叫 rag_core.ask_expert()，確保 Antigravity / Claude Code / IBM Bob / Cursor 取得與 Web 一致之答案。
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Dict
+
+from mcp.server.fastmcp import FastMCP
+
+import config
+import rag_core
+
+mcp = FastMCP(f"{config.PRODUCT_ID}-expert-kb")
+
+
+@mcp.tool()
+def ask_product_expert(query: str, top_k: int = 12) -> str:
+    """呼叫 SSOT 中央推理引擎回答本產品技術問題，附帶官方手冊出處與防幻覺稽核。"""
+    result: Dict[str, Any] = rag_core.ask_expert(query=query, top_k=top_k)
+    return str(result.get("answer", ""))
+
+
+@mcp.tool()
+def search_product_kb(query: str, top_k: int = 6) -> str:
+    """直接檢索雙軌知識庫（ChromaDB + FTS5）並回傳原始片段與出處。"""
+    engine = rag_core.get_engine()
+    hits = engine.primary_store.hybrid_search(query=query, top_k=top_k)
+    return json.dumps(hits, ensure_ascii=False, indent=2)
+
+
+@mcp.tool()
+def get_kb_stats() -> str:
+    """取得知識庫統計資訊、路徑與產品設定摘要。"""
+    engine = rag_core.get_engine()
+    return json.dumps(engine.primary_store.get_stats(), ensure_ascii=False, indent=2)
+
+
+if __name__ == "__main__":
+    mcp.run()

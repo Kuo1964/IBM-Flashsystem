@@ -1,0 +1,24 @@
+# ==============================================================================
+# IBM 企業級多產品共用 Web Portal 動態註冊表 (portal_registry.yaml)
+# 預設位置：~/.ibm_expert_portal/portal_registry.yaml
+# 每新增一個 IBM 產品系列，只需透過 factory 或 /api/admin/products/register 追加一筆項目，
+# 共用入口前端與代理路由器即自動載入，無須修改任何程式碼。
+# ==============================================================================
+
+portal_title: "IBM 企業級 AI 技術專家統一服務台"
+default_product: "ibm_target_product"
+
+products:
+  - id: "ibm_target_product"
+    name: "IBM Target Product"
+    short_name: "Target Product"
+    subtitle: "IBM 原廠技術專家系統"
+    description: "提供官方手冊、CLI 指令核對、錯誤碼排查與架構最佳實務支援。"
+    badge: "IBM Enterprise"
+    accent: "#00f2fe"
+    # 若為本地 Hub 自身承載之產品，填 "local"；若為其他獨立執行的 Spoke 微服務，填 "http://127.0.0.1:<PORT>"
+    upstream_url: "local"
+    quick_prompts:
+      - icon: "🩺"
+        title: "系統健康檢查與狀態診斷"
+        query: "請說明檢查本系統整體健康狀態的標準原廠 CLI 指令與關鍵指標。"

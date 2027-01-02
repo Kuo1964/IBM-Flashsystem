@@ -1,0 +1,282 @@
+"""
+企業級多產品共用 Web Portal FastAPI 伺服器 (Hub / Spoke / Standalone)
+- 嚴格呼叫 rag_core.ask_expert() 確保與 CLI / MCP 一致。
+- 透過共用 portal_registry.yaml 動態載入並路由任意多個 IBM 產品系列，新增產品零改碼。
+- 支援 Hub 統一審核制 JWT 認證與 Spoke 模式 SSO 代理驗證，並依 product_id 嚴格隔離會話與審計。
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Dict, Generator, List, Optional
+
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel
+
+import config
+import key_manager
+import proxy_client
+import rag_core
+from audit_logger import AuditLogger
+from auth import AuthManager
+
+app = FastAPI(title=f"{config.PRODUCT_NAME} 技術專家系統")
+auth_mgr = AuthManager()
+audit_log = AuditLogger()
+
+
+class RegisterReq(BaseModel):
+    email: str
+    password: str
+    display_name: str
+
+
+class LoginReq(BaseModel):
+    email: str
+    password: str
+
+
+class QueryReq(BaseModel):
+    query: str
+    top_k: int = 12
+    session_id: str = "default"
+    product: Optional[str] = None
+
+
+class ProductRegisterReq(BaseModel):
+    id: str
+    name: str
+    short_name: Optional[str] = None
+    subtitle: str = "IBM 原廠技術專家系統"
+    description: str = ""
+    badge: str = "IBM Enterprise"
+    accent: str = "#00f2fe"
+    upstream_url: str = "local"
+    quick_prompts: List[Dict[str, str]] = []
+
+
+class KeyUpdateReq(BaseModel):
+    LLM_PROVIDER: Optional[str] = None
+    GEMINI_API_KEY: Optional[str] = None
+    OPENAI_API_KEY: Optional[str] = None
+
+
+async def get_current_user(
+    authorization: Optional[str] = Header(default=None),
+) -> Dict[str, Any]:
+    """依 portal.mode 執行本地 JWT 驗證（hub/standalone）或 Hub SSO 代理驗證（spoke）。"""
+    if config.PORTAL_MODE == "spoke" and config.PORTAL_HUB_URL:
+        return await proxy_client.verify_hub_token(authorization)
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="缺少認證憑證")
+    try:
+        return auth_mgr.verify_token(authorization.split(" ", 1)[1].strip())
+    except Exception as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+
+def require_admin(user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
+    """確認目前呼叫者具備管理員權限。"""
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="僅限管理員存取")
+    return user
+
+
+@app.get("/api/health")
+def health() -> Dict[str, Any]:
+    """系統健康檢查與產品部署模式資訊。"""
+    return {
+        "status": "ok",
+        "product_id": config.PRODUCT_ID,
+        "product_name": config.PRODUCT_NAME,
+        "portal_mode": config.PORTAL_MODE,
+    }
+
+
+@app.get("/api/products")
+async def list_products() -> Dict[str, Any]:
+    """動態讀取共用 portal_registry.yaml，回傳所有已掛載產品與即時連線狀態。"""
+    registry = proxy_client.load_portal_registry()
+    enriched: List[Dict[str, Any]] = []
+    for item in registry.get("products", []):
+        upstream = str(item.get("upstream_url", "local"))
+        online = await proxy_client.check_upstream_health(upstream)
+        enriched.append({**item, "online": online})
+    return {
+        "portal_title": registry.get("portal_title", f"{config.PRODUCT_NAME} 技術專家系統"),
+        "default_product": registry.get("default_product", config.PRODUCT_ID),
+        "products": enriched,
+    }
+
+
+@app.post("/api/auth/register")
+def register(req: RegisterReq) -> Dict[str, Any]:
+    """提交新使用者註冊申請（預設 pending 需審核）。"""
+    try:
+        return auth_mgr.register_user(req.email, req.password, req.display_name)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/auth/login")
+def login(req: LoginReq) -> Dict[str, Any]:
+    """使用者登入並核發 JWT。"""
+    try:
+        return auth_mgr.authenticate(req.email, req.password)
+    except PermissionError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+
+@app.get("/api/auth/me")
+def auth_me(user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
+    """回傳目前登入使用者資訊（亦供 Spoke 產品做 SSO Token 驗證）。"""
+    return {"user": user}
+
+
+@app.post("/api/query")
+async def query_expert(
+    req: QueryReq,
+    user: Dict[str, Any] = Depends(get_current_user),
+    authorization: Optional[str] = Header(default=None),
+) -> Any:
+    """統一專家問答入口：依 product 動態路由至本地 rag_core 或上游產品微服務。"""
+    target_product = (req.product or config.PRODUCT_ID).strip().lower()
+    upstream = proxy_client.resolve_upstream_url(target_product)
+
+    if upstream != "local":
+        status_code, payload = await proxy_client.proxy_json_request(
+            upstream_url=upstream,
+            method="POST",
+            path="/api/query",
+            authorization=authorization,
+            json_body={
+                "query": req.query,
+                "top_k": req.top_k,
+                "session_id": req.session_id,
+                "product": target_product,
+            },
+        )
+        return JSONResponse(status_code=status_code, content=payload)
+
+    result = rag_core.ask_expert(query=req.query, top_k=req.top_k)
+    audit_log.log_interaction(
+        user_email=str(user.get("email") or user.get("username") or "unknown"),
+        session_id=req.session_id,
+        query=req.query,
+        answer=str(result["answer"]),
+        sources=list(result["sources"]),
+        audit_passed=bool(result["audit"]["passed"]),
+        elapsed_ms=int(result["elapsed_ms"]),
+        product_id=config.PRODUCT_ID,
+    )
+    return result
+
+
+@app.post("/api/query/stream")
+async def query_stream(
+    req: QueryReq,
+    user: Dict[str, Any] = Depends(get_current_user),
+    authorization: Optional[str] = Header(default=None),
+) -> StreamingResponse:
+    """SSE 串流問答端點（支援零緩衝透傳上游產品串流）。"""
+    target_product = (req.product or config.PRODUCT_ID).strip().lower()
+    upstream = proxy_client.resolve_upstream_url(target_product)
+
+    if upstream != "local":
+        return StreamingResponse(
+            proxy_client.proxy_sse_stream(
+                upstream_url=upstream,
+                path="/api/query/stream",
+                authorization=authorization,
+                json_body={
+                    "query": req.query,
+                    "top_k": req.top_k,
+                    "session_id": req.session_id,
+                    "product": target_product,
+                },
+            ),
+            media_type="text/event-stream",
+        )
+
+    def _event_gen() -> Generator[str, None, None]:
+        yield f"data: {json.dumps({'stage': 'retrieving', 'product': config.PRODUCT_ID}, ensure_ascii=False)}\n\n"
+        result = rag_core.ask_expert(query=req.query, top_k=req.top_k)
+        audit_log.log_interaction(
+            user_email=str(user.get("email") or user.get("username") or "unknown"),
+            session_id=req.session_id,
+            query=req.query,
+            answer=str(result["answer"]),
+            sources=list(result["sources"]),
+            audit_passed=bool(result["audit"]["passed"]),
+            elapsed_ms=int(result["elapsed_ms"]),
+            product_id=config.PRODUCT_ID,
+        )
+        yield f"data: {json.dumps({'stage': 'done', 'result': result}, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(_event_gen(), media_type="text/event-stream")
+
+
+@app.get("/api/sessions")
+def list_sessions(
+    product: Optional[str] = None,
+    user: Dict[str, Any] = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """查詢目前使用者於指定產品下之歷史會話（嚴格按 product_id 隔離）。"""
+    target_product = (product or config.PRODUCT_ID).strip().lower()
+    email = str(user.get("email") or user.get("username") or "unknown")
+    return {"product_id": target_product, "sessions": audit_log.list_user_sessions(email, target_product)}
+
+
+@app.get("/api/admin/users")
+def admin_list_users(_: Dict[str, Any] = Depends(require_admin)) -> Dict[str, Any]:
+    return {"users": auth_mgr.list_users()}
+
+
+@app.post("/api/admin/users/{user_id}/approve")
+def admin_approve(user_id: int, _: Dict[str, Any] = Depends(require_admin)) -> Dict[str, str]:
+    auth_mgr.set_user_status(user_id, "approved")
+    return {"status": "approved"}
+
+
+@app.post("/api/admin/users/{user_id}/suspend")
+def admin_suspend(user_id: int, _: Dict[str, Any] = Depends(require_admin)) -> Dict[str, str]:
+    auth_mgr.set_user_status(user_id, "suspended")
+    return {"status": "suspended"}
+
+
+@app.post("/api/admin/products/register")
+def admin_register_product(
+    req: ProductRegisterReq,
+    _: Dict[str, Any] = Depends(require_admin),
+) -> Dict[str, Any]:
+    """將新產品動態註冊或更新至共用 portal_registry.yaml，前端即刻呈現切換卡片。"""
+    entry = req.model_dump()
+    if not entry.get("short_name"):
+        entry["short_name"] = req.name
+    registry = proxy_client.register_product_entry(entry)
+    return {"status": "registered", "products_count": len(registry.get("products", []))}
+
+
+@app.get("/api/admin/audit-logs")
+def admin_audit_logs(
+    limit: int = 50,
+    product_id: Optional[str] = None,
+    _: Dict[str, Any] = Depends(require_admin),
+) -> Dict[str, Any]:
+    return {"logs": audit_log.list_recent(limit=limit, product_id=product_id)}
+
+
+@app.get("/api/settings/keys")
+def admin_get_keys(_: Dict[str, Any] = Depends(require_admin)) -> Dict[str, str]:
+    return key_manager.get_key_status()
+
+
+@app.post("/api/settings/keys")
+def admin_update_keys(
+    req: KeyUpdateReq,
+    _: Dict[str, Any] = Depends(require_admin),
+) -> Dict[str, str]:
+    payload = {k: v for k, v in req.model_dump().items() if v}
+    key_manager.update_env_keys(payload)
+    return key_manager.get_key_status()

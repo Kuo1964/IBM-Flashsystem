@@ -1,0 +1,437 @@
+"""
+IBM Docs 官方全量爬蟲（TOC JSON API + 本機 Chrome 瀏覽器內並發 Content API + 跨版本正規化去重）
+核心特性：
+1. 從官方公開免登入 TOC API (1.www.s81c.com/docs/api/v1/toc/...) 取得所有版本完整章節樹。
+2. 於單一 Playwright 本機 Chrome (stealth) 工作階段內以 Promise.all 並發呼叫同源內容 API，
+   克服純 HTTP 403 且抓取速度提升 50 倍以上；單頁強制 AbortSignal.timeout 防止掛起，
+   初始化 page.goto 具備 3 次重試機制。
+3. 嚴格由新到舊版本順序爬取，透過 product_profile.yaml 設定的正規化規則移除版本號與連結差異，
+   只要舊版頁面內文指紋與新版重複即丟棄，僅保留最新版。
+4. 每爬取 N 頁（預設 100 頁）原子落盤 docs_crawl_dedup_state.json，支援中斷後冪等斷點續傳，
+   並提供 --force-recrawl 按需強制重爬。
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from urllib.parse import quote, urljoin, urlparse
+
+import httpx
+from bs4 import BeautifulSoup
+from markdownify import markdownify as md
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import config
+
+USER_AGENT: str = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+)
+
+_MD_LINK_URL_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+_WAF_BLOCK_SIGNATURES: Tuple[str, ...] = (
+    "403: forbidden",
+    "the page you requested cannot be displayed",
+    "access denied",
+    "you don't have permission to access",
+    "page not found",
+    "404 not found",
+    "this isn't the page you were looking for",
+)
+
+
+def _compile_version_patterns() -> List[re.Pattern[str]]:
+    """自 product_profile.yaml 載入跨版本去重用之版本正規化正則清單。"""
+    raw_patterns = config.PROFILE.get("crawler", {}).get(
+        "version_normalize_patterns",
+        [r"\bv[0-9]+r[0-9]+\b", r"\b[0-9]+\.[0-9]+(?:\.[0-9]+)+\b"],
+    )
+    compiled: List[re.Pattern[str]] = []
+    for pat in raw_patterns:
+        try:
+            compiled.append(re.compile(str(pat), re.IGNORECASE))
+        except re.error:
+            continue
+    return compiled
+
+
+_VERSION_PATTERNS: List[re.Pattern[str]] = _compile_version_patterns()
+
+
+def normalize_for_dedup(text: str) -> str:
+    """剝離 Markdown 連結 URL 與版本號差異，產生跨版本技術內容比對用正規化文字。"""
+    cleaned = _MD_LINK_URL_RE.sub(r"\1", text)
+    for pattern in _VERSION_PATTERNS:
+        cleaned = pattern.sub("<VER>", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip().lower()
+
+
+def compute_content_fingerprint(text: str) -> str:
+    """計算跨版本去重用 SHA-256 內容指紋。"""
+    return hashlib.sha256(normalize_for_dedup(text).encode("utf-8")).hexdigest()
+
+
+def _atomic_write_json(path: Path, payload: Any) -> None:
+    """以原子寫入（先寫暫存檔再取代）落盤 JSON，防止中斷造成狀態檔損毀。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+    tmp_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp_path.replace(path)
+
+
+def _html_table_to_markdown(table_tag: Any) -> str:
+    """將 HTML <table> 轉為保留表頭與欄位對齊的標準 Markdown 表格。"""
+    rows: List[List[str]] = []
+    for tr in table_tag.find_all("tr"):
+        cells = tr.find_all(["th", "td"])
+        if not cells:
+            continue
+        vals = [
+            re.sub(r"\s+", " ", c.get_text(" ", strip=True)).replace("|", "\\|")
+            for c in cells
+        ]
+        if any(vals):
+            rows.append(vals)
+    if not rows:
+        return ""
+    col_count = max(len(r) for r in rows)
+    norm = [r + [""] * (col_count - len(r)) for r in rows]
+    header = "| " + " | ".join(norm[0]) + " |"
+    sep = "| " + " | ".join(["---"] * col_count) + " |"
+    body = ["| " + " | ".join(r) + " |" for r in norm[1:]]
+    return "\n".join([header, sep] + body)
+
+
+def extract_clean_markdown_and_links(
+    html_content: str,
+    base_url: str,
+) -> Tuple[str, str, List[str], List[str]]:
+    """從 HTML 萃取 (title, clean_markdown, subpage_links, pdf_links)；命中 WAF/404 即拋棄。"""
+    soup = BeautifulSoup(html_content, "html.parser")
+    title = ""
+    h1 = soup.find("h1")
+    if h1 and h1.get_text(strip=True):
+        title = h1.get_text(" ", strip=True)
+    elif soup.title and soup.title.string:
+        title = soup.title.string.strip()
+
+    dead_hosts = tuple(
+        str(h).lower()
+        for h in config.PROFILE.get("crawler", {}).get(
+            "dead_hosts",
+            ["publibfp.boulder.ibm.com", "public.dhe.ibm.com", "ibmdocs-test.dcs.ibm.com"],
+        )
+    )
+
+    sub_links: List[str] = []
+    pdf_links: List[str] = []
+    for a_tag in soup.find_all("a", href=True):
+        href = str(a_tag["href"]).strip()
+        if not href or href.startswith(("#", "javascript:", "mailto:", "tel:")):
+            continue
+        abs_url = urljoin(base_url, href).split("#", 1)[0].strip()
+        parsed = urlparse(abs_url)
+        if parsed.scheme not in ("http", "https"):
+            continue
+        if any(dead in parsed.netloc.lower() for dead in dead_hosts):
+            continue
+        if parsed.path.lower().endswith(".pdf"):
+            pdf_links.append(abs_url)
+        else:
+            sub_links.append(abs_url)
+
+    for noisy in soup(["script", "style", "noscript", "svg", "nav", "footer", "header", "aside"]):
+        noisy.decompose()
+
+    main_node = (
+        soup.find("article")
+        or soup.find("main")
+        or soup.find(id=re.compile(r"maincontent|content|topic-content", re.IGNORECASE))
+        or soup.body
+        or soup
+    )
+
+    table_map: Dict[str, str] = {}
+    for idx, tbl in enumerate(main_node.find_all("table")):
+        token = f"IBMDOCSTABLE{idx}END"
+        table_map[token] = _html_table_to_markdown(tbl)
+        tbl.replace_with(soup.new_string(f"\n\n{token}\n\n"))
+
+    md_text = md(str(main_node), heading_style="ATX", escape_asterisks=False, bullets="-")
+    for token, md_tbl in table_map.items():
+        md_text = md_text.replace(token, md_tbl)
+
+    lowered = md_text.lower()
+    if any(sig in lowered for sig in _WAF_BLOCK_SIGNATURES) and len(md_text) < 2500:
+        return title, "", [], []
+
+    lines = [line.rstrip() for line in md_text.splitlines()]
+    clean_lines: List[str] = []
+    for line in lines:
+        if line.strip() or (clean_lines and clean_lines[-1].strip()):
+            clean_lines.append(line)
+    clean_md = "\n".join(clean_lines).strip()
+    if len(clean_md) < 80:
+        return title, "", sub_links, pdf_links
+    return title, clean_md, sub_links, pdf_links
+
+
+def flatten_toc_topics(toc_node: Dict[str, Any]) -> List[Dict[str, str]]:
+    """將 IBM Docs TOC JSON 樹狀結構展平並依 href 去重，回傳 [{'label', 'href'}] 清單。"""
+    results: List[Dict[str, str]] = []
+    seen_hrefs: Set[str] = set()
+
+    def _walk(node: Any) -> None:
+        if isinstance(node, list):
+            for child in node:
+                _walk(child)
+            return
+        if not isinstance(node, dict):
+            return
+        href = str(node.get("href", "") or "").split("#", 1)[0].strip()
+        label = str(node.get("label", "") or "").strip()
+        if href and href not in seen_hrefs:
+            seen_hrefs.add(href)
+            results.append({"label": label, "href": href})
+        for key in ("topics", "children"):
+            if key in node:
+                _walk(node[key])
+
+    _walk(toc_node)
+    return results
+
+
+def fetch_toc_topics(toc_path: str, timeout: float = 30.0) -> List[Dict[str, str]]:
+    """呼叫官方公開 TOC JSON API 取得單一版本的完整章節清單。"""
+    clean_path = toc_path.strip().strip("/")
+    url = f"https://1.www.s81c.com/docs/api/v1/toc/{clean_path}?lang=en"
+    resp = httpx.get(url, headers={"User-Agent": USER_AGENT}, timeout=timeout, follow_redirects=True)
+    resp.raise_for_status()
+    data = resp.json()
+    return flatten_toc_topics(data)
+
+
+def _derive_toc_paths() -> List[str]:
+    """依序讀取 product_profile.yaml 中的 ibm_docs_toc_paths（若未填則由 ibm_docs_urls 推導）。"""
+    sources = config.PROFILE.get("sources", {})
+    toc_paths = [str(p).strip().strip("/") for p in sources.get("ibm_docs_toc_paths", []) if str(p).strip()]
+    if toc_paths:
+        return toc_paths
+    derived: List[str] = []
+    for url in sources.get("ibm_docs_urls", []):
+        parsed = urlparse(str(url))
+        parts = [p for p in parsed.path.split("/") if p]
+        if len(parts) >= 3 and parts[0] == "docs":
+            derived.append("/".join(parts[2:]))
+    return derived
+
+
+def crawl_all_docs(
+    force_recrawl: bool = False,
+    max_pages_override: Optional[int] = None,
+) -> Dict[str, Any]:
+    """執行全量 IBM Docs 爬取、跨版正規化指紋去重與每 100 頁原子斷點落盤。"""
+    from playwright.sync_api import sync_playwright
+    from playwright_stealth import Stealth
+
+    crawler_cfg = config.PROFILE.get("crawler", {})
+    batch_size = max(1, int(crawler_cfg.get("concurrency_batch_size", 10)))
+    fetch_timeout_ms = max(3000, int(crawler_cfg.get("fetch_timeout_ms", 12000)))
+    checkpoint_every = max(1, int(crawler_cfg.get("checkpoint_every_pages", 100)))
+    max_pages = (
+        int(max_pages_override)
+        if max_pages_override is not None
+        else int(crawler_cfg.get("max_pages", 0))
+    )
+
+    cache_dir = config.RAW_WEB_CACHE_DIR
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    state_path = config.LOCAL_DATA_DIR / "docs_crawl_dedup_state.json"
+
+    state: Dict[str, Any] = {
+        "completed_tocs": [],
+        "fingerprints": [],
+        "visited_hrefs": [],
+        "saved_pages": 0,
+        "skipped_duplicates": 0,
+        "failed_pages": 0,
+    }
+    if state_path.exists() and not force_recrawl:
+        try:
+            loaded = json.loads(state_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                state.update(loaded)
+        except Exception:
+            pass
+
+    completed_tocs: Set[str] = set(state.get("completed_tocs", []))
+    seen_fingerprints: Set[str] = set(state.get("fingerprints", []))
+    visited_hrefs: Set[str] = set(state.get("visited_hrefs", []))
+    saved_pages = int(state.get("saved_pages", 0))
+    skipped_duplicates = int(state.get("skipped_duplicates", 0))
+    failed_pages = int(state.get("failed_pages", 0))
+
+    toc_paths = _derive_toc_paths()
+    if not toc_paths:
+        return {"status": "no_toc_paths", "saved_pages": saved_pages}
+
+    def _flush_state() -> None:
+        _atomic_write_json(
+            state_path,
+            {
+                "product_id": config.PRODUCT_ID,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+                "completed_tocs": sorted(completed_tocs),
+                "fingerprints": sorted(seen_fingerprints),
+                "visited_hrefs": sorted(visited_hrefs),
+                "saved_pages": saved_pages,
+                "skipped_duplicates": skipped_duplicates,
+                "failed_pages": failed_pages,
+            },
+        )
+
+    processed_since_flush = 0
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            channel="chrome",
+            headless=True,
+            args=["--disable-blink-features=AutomationControlled"],
+        )
+        context = browser.new_context(user_agent=USER_AGENT)
+        page = context.new_page()
+        Stealth().apply_stealth_sync(page)
+
+        # 阻斷圖片、CSS、字型與影音等靜態資源以大幅加速
+        page.route(
+            "**/*",
+            lambda route: route.abort()
+            if route.request.resource_type in ("image", "stylesheet", "font", "media")
+            else route.continue_(),
+        )
+
+        # 初始化同源工作階段（3 次重試 + 45 秒逾時）
+        init_url = f"https://www.ibm.com/docs/en/{toc_paths[0]}"
+        for attempt in range(1, 4):
+            try:
+                page.goto(init_url, wait_until="domcontentloaded", timeout=45000)
+                break
+            except Exception:
+                if attempt == 3:
+                    raise
+
+        for toc_path in toc_paths:
+            if toc_path in completed_tocs and not force_recrawl:
+                continue
+
+            topics = fetch_toc_topics(toc_path)
+            pending = [t for t in topics if t["href"] not in visited_hrefs]
+            seed_url = f"https://www.ibm.com/docs/en/{toc_path}"
+
+            for idx in range(0, len(pending), batch_size):
+                if max_pages > 0 and saved_pages >= max_pages:
+                    break
+                batch = pending[idx : idx + batch_size]
+                api_urls = [
+                    f"/docs/api/v1/content/{quote(item['href'].lstrip('/'), safe='/')}?parsebody=true&lang=en"
+                    for item in batch
+                ]
+
+                js_results: List[Dict[str, Any]] = page.evaluate(
+                    """async ({ urls, timeoutMs }) => {
+                        return await Promise.all(urls.map(async (u) => {
+                            try {
+                                const res = await fetch(u, { signal: AbortSignal.timeout(timeoutMs) });
+                                if (!res.ok) return { ok: false, status: res.status, html: "" };
+                                const data = await res.json();
+                                return { ok: true, status: res.status, html: data.body || "" };
+                            } catch (err) {
+                                return { ok: false, status: 0, html: "", error: String(err) };
+                            }
+                        }));
+                    }""",
+                    {"urls": api_urls, "timeoutMs": fetch_timeout_ms},
+                )
+
+                for item, res in zip(batch, js_results):
+                    href = item["href"]
+                    visited_hrefs.add(href)
+                    processed_since_flush += 1
+                    full_url = f"https://www.ibm.com/docs/en/{href.lstrip('/')}"
+                    if not res.get("ok") or not res.get("html"):
+                        failed_pages += 1
+                        continue
+
+                    title, clean_md, _, pdf_links = extract_clean_markdown_and_links(
+                        str(res["html"]), base_url=full_url
+                    )
+                    if not clean_md:
+                        failed_pages += 1
+                        continue
+
+                    fp = compute_content_fingerprint(clean_md)
+                    if fp in seen_fingerprints:
+                        skipped_duplicates += 1
+                        continue
+
+                    seen_fingerprints.add(fp)
+                    url_hash = hashlib.sha256(full_url.encode("utf-8")).hexdigest()[:16]
+                    md_path = cache_dir / f"{url_hash}.md"
+                    meta_path = cache_dir / f"{url_hash}.json"
+                    md_path.write_text(
+                        f"# {title or item.get('label', full_url)}\n\n{clean_md}\n",
+                        encoding="utf-8",
+                    )
+                    _atomic_write_json(
+                        meta_path,
+                        {
+                            "url": full_url,
+                            "title": title or item.get("label", ""),
+                            "seed": seed_url,
+                            "toc_path": toc_path,
+                            "fingerprint": fp,
+                            "pdf_links": sorted(set(pdf_links)),
+                            "crawled_at": datetime.now(timezone.utc).isoformat(),
+                        },
+                    )
+                    saved_pages += 1
+
+                if processed_since_flush >= checkpoint_every:
+                    _flush_state()
+                    processed_since_flush = 0
+
+            completed_tocs.add(toc_path)
+            _flush_state()
+            if max_pages > 0 and saved_pages >= max_pages:
+                break
+
+        browser.close()
+
+    _flush_state()
+    return {
+        "status": "completed",
+        "saved_pages": saved_pages,
+        "skipped_duplicates": skipped_duplicates,
+        "failed_pages": failed_pages,
+        "completed_tocs": len(completed_tocs),
+    }
+
+
+def main() -> None:
+    """命令列入口。"""
+    parser = argparse.ArgumentParser(description="IBM Docs TOC API + Playwright 全量並發爬蟲")
+    parser.add_argument("--force-recrawl", action="store_true", help="忽略既有斷點強制重爬")
+    parser.add_argument("--max-pages", type=int, default=None, help="覆蓋最大抓取頁數上限（0 為全量）")
+    args = parser.parse_args()
+    summary = crawl_all_docs(force_recrawl=args.force_recrawl, max_pages_override=args.max_pages)
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

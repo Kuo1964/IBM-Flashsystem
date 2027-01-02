@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# Cloudflare Tunnel 對外發布常駐啟動腳本
+# 需先設定環境變數 CLOUDFLARE_TUNNEL_TOKEN（建議存放於 .env 中）
+# ==============================================================================
+set -euo pipefail
+
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "${PROJECT_ROOT}"
+
+if [[ -f ".env" ]]; then
+  set -a
+  source ".env"
+  set +a
+fi
+
+if [[ -z "${CLOUDFLARE_TUNNEL_TOKEN:-}" ]]; then
+  echo "❌ 尚未設定 CLOUDFLARE_TUNNEL_TOKEN，請先於 .env 中填入後再啟動。"
+  exit 1
+fi
+
+exec cloudflared tunnel run --token "${CLOUDFLARE_TUNNEL_TOKEN}"

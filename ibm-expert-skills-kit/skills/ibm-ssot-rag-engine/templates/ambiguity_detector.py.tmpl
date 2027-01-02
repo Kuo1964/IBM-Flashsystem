@@ -1,0 +1,55 @@
+"""
+跨架構／跨版本歧義動態偵測器 (Universal Ambiguity Detector)
+從 config/ambiguity_rules.yaml 載入產品專屬衝突規則，於檢索前識別需求歧義。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Dict, List
+
+import yaml
+
+import config
+
+
+class UniversalAmbiguityDetector:
+    """依據產品專屬規則表，評估使用者提問是否存在跨世代或跨架構歧義。"""
+
+    def __init__(self, rules_path: Path | None = None) -> None:
+        rel_path = str(
+            config.PROFILE.get("grounding", {}).get(
+                "ambiguity_rules_file", "config/ambiguity_rules.yaml"
+            )
+        )
+        self.rules_path: Path = rules_path or (config.BASE_DIR / rel_path)
+        self.rules: List[Dict[str, Any]] = self._load_rules()
+
+    def _load_rules(self) -> List[Dict[str, Any]]:
+        """載入 YAML 格式之歧義規則清單。"""
+        if not self.rules_path.exists():
+            return []
+        with open(self.rules_path, "r", encoding="utf-8") as fh:
+            data = yaml.safe_load(fh) or {}
+        return list(data.get("rules", []))
+
+    def detect(self, query: str) -> Dict[str, Any]:
+        """檢查查詢是否觸發任一跨架構衝突規則。"""
+        lowered = query.lower()
+        triggered: List[Dict[str, Any]] = []
+        for rule in self.rules:
+            keywords = [str(k).lower() for k in rule.get("trigger_keywords", [])]
+            if keywords and any(k in lowered for k in keywords):
+                exclude = [str(e).lower() for e in rule.get("resolved_if_contains", [])]
+                if not any(e in lowered for e in exclude):
+                    triggered.append(
+                        {
+                            "rule_id": rule.get("id", "unknown"),
+                            "reason": rule.get("reason", ""),
+                            "clarification_question": rule.get("clarification_question", ""),
+                        }
+                    )
+        return {
+            "is_ambiguous": len(triggered) > 0,
+            "matches": triggered,
+        }

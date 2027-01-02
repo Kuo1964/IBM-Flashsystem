@@ -1,0 +1,64 @@
+"""
+跨 AI 代理一鍵掛載工具 (Multi-Agent Provisioner)
+自動為 Antigravity、Claude Code、IBM Bob、Cursor 產生對應的 MCP 設定檔。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import Dict
+
+import config
+
+
+def build_mcp_entry() -> Dict[str, object]:
+    """建立指向本專案虛擬環境與 mcp_server.py 的標準 MCP 設定項目。"""
+    python_bin = str((config.BASE_DIR / ".venv" / "bin" / "python").resolve())
+    server_script = str((config.BASE_DIR / "mcp_server.py").resolve())
+    return {
+        "command": python_bin,
+        "args": [server_script],
+        "cwd": str(config.BASE_DIR.resolve()),
+    }
+
+
+def write_json(path: Path, payload: Dict[str, object]) -> None:
+    """建立父目錄並寫入格式化 JSON 檔案。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def provision(target: str) -> None:
+    """依目標代理清單輸出對應設定檔。"""
+    server_key = f"{config.PRODUCT_ID}-expert-kb"
+    mcp_payload: Dict[str, object] = {"mcpServers": {server_key: build_mcp_entry()}}
+
+    targets = ["antigravity", "claude", "bob", "cursor"] if target == "all" else [target]
+    mapping = {
+        "antigravity": config.BASE_DIR / "mcp_config.json",
+        "claude": config.BASE_DIR / ".claude" / "mcp.json",
+        "bob": config.BASE_DIR / ".bob" / "mcp.json",
+        "cursor": config.BASE_DIR / ".cursor" / "mcp.json",
+    }
+    for agent_name in targets:
+        dest = mapping[agent_name]
+        write_json(dest, mcp_payload)
+        print(f"✅ 已為 {agent_name} 產出 MCP 設定：{dest}")
+
+
+def main() -> None:
+    """命令列入口。"""
+    parser = argparse.ArgumentParser(description="跨 AI 代理 MCP 一鍵掛載工具")
+    parser.add_argument(
+        "--agent",
+        choices=["all", "antigravity", "claude", "bob", "cursor"],
+        default="all",
+    )
+    args = parser.parse_args()
+    provision(args.agent)
+
+
+if __name__ == "__main__":
+    main()

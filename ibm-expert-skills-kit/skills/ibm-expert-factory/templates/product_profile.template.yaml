@@ -1,0 +1,126 @@
+# ==============================================================================
+# IBM 產品專家系統 - 統一產品設定契約 (product_profile.yaml)
+# 所有 6 個 Skills 與系統執行期模組皆以此檔案為單一設定來源 (SSOT)
+# ==============================================================================
+
+product:
+  # 唯一英文小寫識別碼（僅用英文字母、數字與底線），用於目錄、資料庫、Portal 路由與排程名稱
+  id: "ibm_target_product"
+  # 產品正式顯示名稱
+  name: "IBM Target Product"
+  # 簡短顯示名稱（供多產品共用 Portal 卡片與標籤使用）
+  short_name: "Target Product"
+  # 常見縮寫、舊稱、子系列或硬體機型名稱（用於公開資料搜尋與查詢同義詞擴展）
+  aliases: []
+  # 最低納管版本（過濾過時版本通告，避免舊版資訊干擾）
+  min_supported_version: "1.0"
+  # 本機資料與向量庫存放目錄（展開 ~ 為使用者家目錄）
+  local_data_dir: "~/.ibm_target_product_kb"
+
+sources:
+  # 第一層靜態主庫：IBM Docs 官方技術文件入口網址清單（嚴格依版本由新到舊排序）
+  ibm_docs_urls: []
+  # 第一層靜態主庫：IBM Docs 官方公開 TOC JSON API 路徑清單（由新到舊排序，例如 "<product-slug>/<x.y.z>"）
+  ibm_docs_toc_paths: []
+  # 第一層靜態主庫：IBM Redbooks 官方 PDF 檢索關鍵字與實測有效編號（例如 ["sg24xxxx", "redpxxxx"]）
+  redbooks_keywords: []
+  redbooks_ids: []
+  # 第二層動態庫：IBM Support / Security Bulletin / Flash / Release Notes 設定
+  support_product_ids: []
+  # IBM Search JSON API 探索用查詢關鍵字（例如 "<Product> security bulletin", "<Product> flash alert"）
+  support_search_queries: []
+  # 穩定 /node/<id> 種子網址（若已知重要主公告頁）
+  support_seed_urls: []
+  support_lookback_years: 5
+  # 第三層非官方參考庫：IBM Community 技術社群主題與版面網址（與前兩層物理隔離）
+  community_topics: []
+  community_seed_urls: []
+  community_enabled: true
+  # 選配開關：是否啟用本機 Ollama 視覺模型解析 PDF 內嵌架構圖表
+  enable_vision_parsing: false
+
+crawler:
+  same_domain_only: true
+  same_path_prefix: true
+  max_depth: 5
+  # 0 表示不截斷全量爬取（搭配跨版本內容指紋去重，僅保留最新版）
+  max_pages: 0
+  # 每爬取 N 頁即原子落盤斷點狀態（預設 100）
+  checkpoint_every_pages: 100
+  # 瀏覽器並發抓取單頁超時毫秒數（避免單頁掛起卡死整批）
+  fetch_timeout_ms: 12000
+  # 並發批次大小
+  concurrency_batch_size: 10
+  # 跨版本去重正規化用正則清單（剝離不同版本號與產品文件鍵差異，避免重複指令與錯誤碼膨脹）
+  version_normalize_patterns:
+    - "\\bv[0-9]+r[0-9]+\\b"
+    - "\\b[0-9]+\\.[0-9]+(?:\\.[0-9]+)+\\b"
+  # 頁內官方 PDF 路徑版本鍵前綴正則（供 download_docs_pdfs.py 保留版本溯源檔名，例如 "^[A-Z0-9]{6}_[0-9A-Za-z._-]+$"）
+  version_key_prefix_regex: "^[A-Z0-9]{5,8}_[0-9A-Za-z._-]+$"
+  # 跳過已知退役或容易阻塞連線之舊主機
+  dead_hosts:
+    - "publibfp.boulder.ibm.com"
+    - "public.dhe.ibm.com"
+    - "ibmdocs-test.dcs.ibm.com"
+  url_exclude_extensions: [".zip", ".exe", ".iso", ".tar", ".gz", ".dmg", ".pkg", ".msi"]
+  use_playwright_fallback: true
+
+chunking:
+  chunk_size: 800
+  chunk_overlap: 150
+  # 每累積滿 N 筆去重切片即強制寫入 ChromaDB + FTS5 並原子落盤斷點（預設 100）
+  flush_threshold: 100
+  embedding_model: "nomic-embed-text"
+  embedding_dimensions: 768
+
+grounding:
+  expert_persona: "你是一位精通 {product_name} 系統架構、安裝部署、效能調校與故障排除的原廠首席技術顧問。"
+  # 產品專屬錯誤代碼正規表達式（例如 ["SQL[0-9]{4}[A-Z]", "AMQ[0-9]{4}[A-Z]"]）
+  error_code_patterns: []
+  # 官方 CLI 指令白名單與常見幻覺指令攔截表路徑
+  cli_allowlist_file: "config/cli_allowlist.json"
+  cli_blocklist: {}
+  # 跨架構／跨版本歧義偵測規則檔路徑
+  ambiguity_rules_file: "config/ambiguity_rules.yaml"
+  # 原廠引述標準格式
+  citation_pdf: "[來源: {source}, 第 {page} 頁]"
+  citation_web: "[來源: {url}]"
+  citation_support: "[來源: IBM Support {doc_id}]"
+  citation_community: "[非官方社群參考: IBM Community {thread_id}]"
+  # 同義詞擴展表（查詢時自動補強召回率）
+  synonyms: {}
+
+portal:
+  # 部署模式：
+  # - standalone：單產品獨立入口
+  # - hub：多產品共用主入口（負責 SSO 認證、管理後台與動態路由所有已註冊產品）
+  # - spoke：掛載至既有共用 Hub 入口（共用 SSO 帳號，不改動既有產品資料庫）
+  mode: "standalone"
+  host: "0.0.0.0"
+  port: 8888
+  # 若 mode=spoke，指向既有共用 Hub Portal 之網址（供 SSO Token 驗證與自動註冊）
+  hub_url: ""
+  # 多產品共用註冊表路徑（mode=hub 或 spoke 時共用同一份 portal_registry.yaml）
+  registry_path: "~/.ibm_expert_portal/portal_registry.yaml"
+  # 註冊至共用 Web Portal 時顯示的產品卡片資訊
+  product_card:
+    subtitle: "IBM 原廠技術專家系統"
+    description: "提供官方技術手冊、CLI 指令核對、錯誤碼排查與架構最佳實務支援。"
+    badge: "IBM Enterprise"
+    accent: "#00f2fe"
+    quick_prompts: []
+  # 啟用審核制註冊：新帳號預設為 pending，需管理員核准後方可登入
+  require_admin_approval: true
+  max_login_failures: 5
+  lockout_minutes: 15
+  audit_db_filename: "expert_audit.db"
+
+sync_and_deploy:
+  # 預設目標平台：macos (launchd) 或 linux (cron/systemd)
+  os_target: "macos"
+  weekly_support_weekday: 1
+  weekly_support_hour: 3
+  weekly_support_minute: 0
+  quarterly_kb_sync: true
+  cloudflare_tunnel_enabled: false
+  target_agents: ["antigravity", "claude", "bob", "cursor"]

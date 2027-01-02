@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# 季度主知識庫安全備份與套用更新雙擊腳本 (macOS .command)
+# ==============================================================================
+set -euo pipefail
+
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "${PROJECT_ROOT}"
+
+BACKUP_DIR="${PROJECT_ROOT}/backups/quarterly_$(date +%Y%m%d_%H%M%S)"
+mkdir -p "${BACKUP_DIR}"
+
+echo "📦 正在備份 manifest.json 與 product_profile.yaml 至 ${BACKUP_DIR}..."
+[[ -f manifest.json ]] && cp manifest.json "${BACKUP_DIR}/"
+[[ -f product_profile.yaml ]] && cp product_profile.yaml "${BACKUP_DIR}/"
+
+echo "🔄 開始執行主知識庫增量入庫更新..."
+"${PROJECT_ROOT}/.venv/bin/python" ingest.py --mode all
+
+echo "✅ 季度主知識庫更新完成！"

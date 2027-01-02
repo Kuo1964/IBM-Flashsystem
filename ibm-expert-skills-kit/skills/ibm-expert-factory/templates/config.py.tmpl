@@ -1,0 +1,213 @@
+"""
+IBM 產品專家系統 - 泛化系統設定檔 (SSOT Configuration Loader)
+自動讀取 product_profile.yaml 與 .env（含選配 SHARED_ENV_PATH 唯讀銜接），
+統一管理三層隔離資料庫路徑、爬蟲去重參數、研究代理開關與多產品共用 Portal 設定。
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+from typing import Any, Dict, List
+
+import yaml
+
+# 判斷是否處於 PyInstaller 獨立打包環境
+IS_FROZEN: bool = getattr(sys, "frozen", False)
+if IS_FROZEN:
+    APP_DIR: Path = Path(sys.executable).resolve().parent
+    BUNDLE_DIR: Path = Path(getattr(sys, "_MEIPASS", APP_DIR))
+else:
+    APP_DIR = Path(__file__).resolve().parent
+    BUNDLE_DIR = APP_DIR
+
+BASE_DIR: Path = APP_DIR
+PROFILE_PATH: Path = Path(
+    os.getenv("PRODUCT_PROFILE_PATH", str(BASE_DIR / "product_profile.yaml"))
+).resolve()
+
+
+def load_product_profile(path: Path = PROFILE_PATH) -> Dict[str, Any]:
+    """載入並驗證產品設定契約 product_profile.yaml。"""
+    if not path.exists():
+        raise FileNotFoundError(f"找不到產品設定檔：{path}")
+    with open(path, "r", encoding="utf-8") as fh:
+        data = yaml.safe_load(fh) or {}
+    if "product" not in data or "id" not in data["product"]:
+        raise ValueError(f"product_profile.yaml 缺少必要欄位 product.id：{path}")
+    return data
+
+
+PROFILE: Dict[str, Any] = load_product_profile()
+PRODUCT_ID: str = str(PROFILE["product"]["id"])
+PRODUCT_NAME: str = str(PROFILE["product"]["name"])
+PRODUCT_SHORT_NAME: str = str(PROFILE["product"].get("short_name", PRODUCT_NAME))
+PRODUCT_ALIASES: List[str] = list(PROFILE["product"].get("aliases", []))
+
+# 原始資料、快取與稽核檔案路徑
+RAW_DATA_DIR: Path = BASE_DIR / "raw_data"
+RAW_PDF_DIR: Path = RAW_DATA_DIR / "pdfs"
+RAW_WEB_CACHE_DIR: Path = RAW_DATA_DIR / "web_cache"
+RAW_URLS_FILE: Path = RAW_DATA_DIR / "web_urls.txt"
+MANIFEST_FILE: Path = BASE_DIR / "manifest.json"
+LOGS_DIR: Path = BASE_DIR / "logs"
+STATIC_DIR: Path = (
+    BUNDLE_DIR / "static" if (BUNDLE_DIR / "static").exists() else APP_DIR / "static"
+)
+
+# 本機三層隔離資料庫目錄（依 product_profile.yaml 動態決定）
+LOCAL_DATA_DIR: Path = Path(
+    PROFILE["product"].get("local_data_dir", f"~/.{PRODUCT_ID}_kb")
+).expanduser().resolve()
+
+# 第一層：靜態官方主知識庫（ChromaDB + SQLite FTS5）
+VECTOR_DB_DIR: Path = Path(
+    os.getenv("VECTOR_DB_PATH", str(LOCAL_DATA_DIR / "vector_db"))
+).resolve()
+PRIMARY_FTS_SQLITE_PATH: Path = Path(
+    os.getenv("PRIMARY_FTS_SQLITE_PATH", str(LOCAL_DATA_DIR / "primary_fts.sqlite3"))
+).resolve()
+EXTRACTED_IMAGES_DIR: Path = LOCAL_DATA_DIR / "extracted_images"
+
+# 第二層：獨立 IBM Support / Release Notes / APAR 動態知識庫
+SUPPORT_SQLITE_PATH: Path = Path(
+    os.getenv("SUPPORT_SQLITE_PATH", str(LOCAL_DATA_DIR / "support_kb.sqlite3"))
+).resolve()
+SUPPORT_VECTOR_DB_DIR: Path = Path(
+    os.getenv("SUPPORT_VECTOR_DB_DIR", str(LOCAL_DATA_DIR / "support_vector_db"))
+).resolve()
+SUPPORT_SYNC_LOCK_FILE: Path = LOCAL_DATA_DIR / "support_sync.lock"
+SUPPORT_MIN_VERSION: str = str(PROFILE["product"].get("min_supported_version", "1.0"))
+SUPPORT_LOOKBACK_YEARS: int = int(
+    PROFILE.get("sources", {}).get("support_lookback_years", 5)
+)
+
+# 第三層：獨立 IBM Community 社群 Q&A 非官方參考庫
+COMMUNITY_SQLITE_PATH: Path = Path(
+    os.getenv("COMMUNITY_SQLITE_PATH", str(LOCAL_DATA_DIR / "community_qa.sqlite3"))
+).resolve()
+COMMUNITY_VECTOR_DB_DIR: Path = Path(
+    os.getenv("COMMUNITY_VECTOR_DB_DIR", str(LOCAL_DATA_DIR / "community_vector_db"))
+).resolve()
+COMMUNITY_SYNC_LOCK_FILE: Path = LOCAL_DATA_DIR / "community_sync.lock"
+COMMUNITY_QA_ENABLED: bool = bool(
+    PROFILE.get("sources", {}).get("community_enabled", True)
+)
+
+# 審計與認證資料庫
+AUDIT_DB_PATH: Path = BASE_DIR / str(
+    PROFILE.get("portal", {}).get("audit_db_filename", "expert_audit.db")
+)
+
+# 自動確保必要目錄存在
+for _dir in [
+    RAW_DATA_DIR,
+    RAW_PDF_DIR,
+    RAW_WEB_CACHE_DIR,
+    LOGS_DIR,
+    LOCAL_DATA_DIR,
+    EXTRACTED_IMAGES_DIR,
+    VECTOR_DB_DIR,
+    SUPPORT_VECTOR_DB_DIR,
+    COMMUNITY_VECTOR_DB_DIR,
+]:
+    _dir.mkdir(parents=True, exist_ok=True)
+
+
+def _load_dotenv_files() -> None:
+    """自動載入專案根目錄、本機資料目錄與選配 SHARED_ENV_PATH 之 .env 設定（唯讀）。"""
+    for env_file in (BASE_DIR / ".env", LOCAL_DATA_DIR / ".env"):
+        if not env_file.exists():
+            continue
+        with open(env_file, "r", encoding="utf-8") as fh:
+            for raw_line in fh:
+                line = raw_line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                key = key.strip()
+                value = value.strip().strip("\"'")
+                if key not in os.environ:
+                    os.environ[key] = value
+
+    # 若尚未獨立設定雲端推論金鑰，允許透過 SHARED_ENV_PATH 唯讀銜接同機共用 .env
+    shared_env_raw = os.getenv("SHARED_ENV_PATH", "").strip()
+    if shared_env_raw:
+        shared_env = Path(shared_env_raw).expanduser().resolve()
+        allowed_shared_keys = {
+            "GEMINI_API_KEY",
+            "GEMINI_MODEL",
+            "OPENAI_API_KEY",
+            "OPENAI_MODEL",
+            "OPENAI_BASE_URL",
+        }
+        if shared_env.exists():
+            try:
+                with open(shared_env, "r", encoding="utf-8") as fh:
+                    for raw_line in fh:
+                        line = raw_line.strip()
+                        if not line or line.startswith("#") or "=" not in line:
+                            continue
+                        key, value = line.split("=", 1)
+                        key = key.strip()
+                        value = value.strip().strip("\"'")
+                        if key in allowed_shared_keys and key not in os.environ and value:
+                            os.environ[key] = value
+            except Exception:
+                pass
+
+
+_load_dotenv_files()
+
+# 模型與推論設定
+GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
+OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+OPENAI_BASE_URL: str = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1")
+
+_raw_provider: str = os.getenv("LLM_PROVIDER", "").strip().lower()
+if _raw_provider:
+    LLM_PROVIDER: str = _raw_provider
+elif GEMINI_API_KEY:
+    LLM_PROVIDER = "gemini"
+elif OPENAI_API_KEY:
+    LLM_PROVIDER = "openai"
+else:
+    LLM_PROVIDER = "ollama"
+
+LLM_MODEL: str = os.getenv("LLM_MODEL", "llama3.2:latest")
+RESEARCH_AGENT_ENABLED: bool = (
+    os.getenv("RESEARCH_AGENT_ENABLED", "true").strip().lower() != "false"
+)
+RESEARCH_MAX_ROUNDS: int = max(2, int(os.getenv("RESEARCH_MAX_ROUNDS", "6")))
+
+OLLAMA_HOST: str = os.getenv("OLLAMA_HOST", "http://localhost:11434")
+EMBEDDING_MODEL: str = str(
+    PROFILE.get("chunking", {}).get("embedding_model", "nomic-embed-text")
+)
+EMBEDDING_DIM: int = int(PROFILE.get("chunking", {}).get("embedding_dimensions", 768))
+CHUNK_SIZE: int = int(PROFILE.get("chunking", {}).get("chunk_size", 800))
+CHUNK_OVERLAP: int = int(PROFILE.get("chunking", {}).get("chunk_overlap", 150))
+FLUSH_THRESHOLD: int = max(
+    1, int(PROFILE.get("chunking", {}).get("flush_threshold", 100))
+)
+VISION_MODEL: str = os.getenv("VISION_MODEL", "llama3.2-vision")
+
+# 多產品共用 Web Portal 伺服器設定
+_portal_cfg: Dict[str, Any] = dict(PROFILE.get("portal", {}))
+PORTAL_MODE: str = os.getenv(
+    "PORTAL_MODE", str(_portal_cfg.get("mode", "standalone"))
+).strip().lower()
+SERVER_HOST: str = os.getenv("SERVER_HOST", str(_portal_cfg.get("host", "0.0.0.0")))
+PORTAL_PORT: int = int(os.getenv("PORTAL_PORT", str(_portal_cfg.get("port", 8888))))
+PORTAL_HUB_URL: str = os.getenv(
+    "PORTAL_HUB_URL", str(_portal_cfg.get("hub_url", ""))
+).rstrip("/")
+PORTAL_REGISTRY_PATH: Path = Path(
+    os.getenv(
+        "PORTAL_REGISTRY_PATH",
+        str(_portal_cfg.get("registry_path", "~/.ibm_expert_portal/portal_registry.yaml")),
+    )
+).expanduser().resolve()

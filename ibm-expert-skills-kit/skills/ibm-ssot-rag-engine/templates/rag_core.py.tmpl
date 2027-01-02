@@ -1,0 +1,201 @@
+"""
+單一真理來源中央推理引擎 (SSOT RAG Core)
+統一服務 CLI、MCP Server 與共用多產品 Web Portal，
+整合同義詞擴展、雙軌混合檢索、多輪自主研究代理 (ProductResearchAgent) 與防幻覺強制審計。
+"""
+
+from __future__ import annotations
+
+import time
+from typing import Any, Callable, Dict, List, Optional
+
+import config
+from grounding_auditor import GroundingAuditor
+from research_agent import ProductResearchAgent
+from universal_ambiguity_detector import UniversalAmbiguityDetector
+from vector_store import HybridVectorStore
+
+
+class ExpertRAGEngine:
+    """產品無關之 SSOT 中央 RAG 協調引擎。"""
+
+    def __init__(self) -> None:
+        self.primary_store = HybridVectorStore()
+        self.ambiguity_detector = UniversalAmbiguityDetector()
+        self.auditor = GroundingAuditor()
+        self.persona: str = str(
+            config.PROFILE.get("grounding", {}).get(
+                "expert_persona",
+                f"你是一位精通 {config.PRODUCT_NAME} 的原廠首席技術顧問。",
+            )
+        ).format(product_name=config.PRODUCT_NAME)
+        self.synonyms: Dict[str, List[str]] = dict(
+            config.PROFILE.get("grounding", {}).get("synonyms", {})
+        )
+        self.research_agent = ProductResearchAgent(
+            primary_store=self.primary_store,
+            auditor=self.auditor,
+            persona=self.persona,
+            llm_caller=self._call_llm,
+        )
+
+    def _expand_query(self, query: str) -> str:
+        """依據 product_profile.yaml 同義詞表自動擴展查詢以強化召回率。"""
+        extras: List[str] = []
+        lowered = query.lower()
+        for key, vals in self.synonyms.items():
+            if key.lower() in lowered:
+                extras.extend(vals)
+        if not extras:
+            return query
+        return f"{query} ({' '.join(dict.fromkeys(extras))})"
+
+    def _build_system_prompt(self, contexts: List[Dict[str, Any]]) -> str:
+        """組合具備嚴格原廠引述與防幻覺規範的系統提示詞。"""
+        formatted_sources: List[str] = []
+        for idx, item in enumerate(contexts, start=1):
+            meta = item.get("metadata", {})
+            src_type = meta.get("source_type", "pdf")
+            src = meta.get("source", "unknown")
+            page = meta.get("page", "")
+            if src_type == "community":
+                tag = f"[非官方社群參考: {src}]"
+            elif src_type == "support":
+                tag = f"[來源: {src}]"
+            elif page:
+                tag = f"[來源: {src}, 第 {page} 頁]"
+            else:
+                tag = f"[來源: {src}]"
+            formatted_sources.append(f"### 參考片段 {idx} {tag}\n{item.get('content', '')}")
+
+        joined = "\n\n".join(formatted_sources) if formatted_sources else "（本次檢索無命中片段）"
+        return (
+            f"{self.persona}\n\n"
+            "嚴格規範：\n"
+            "1. 全程使用繁體中文回答。\n"
+            "2. 每個關鍵技術結論與指令後方必須附上對應來源標籤（如 `[來源: 檔名, 第 N 頁]` 或 `[來源: IBM Support ...]`；社群內容必標 `[非官方社群參考: ...]`）。\n"
+            "3. 若參考資料未記載該參數或指令，請誠實宣告官方文件未記載，嚴禁臆測或編造指令。\n\n"
+            f"=== 知識庫檢索資料 ===\n{joined}"
+        )
+
+    def _call_llm(self, system_prompt: str, user_query: str) -> str:
+        """依設定呼叫 Gemini / OpenAI / Ollama 推論模型。"""
+        provider = config.LLM_PROVIDER.lower()
+        if provider == "gemini" and config.GEMINI_API_KEY:
+            from google import genai
+
+            client = genai.Client(api_key=config.GEMINI_API_KEY)
+            resp = client.models.generate_content(
+                model=config.GEMINI_MODEL,
+                contents=f"{system_prompt}\n\n使用者問題：{user_query}",
+            )
+            return str(resp.text or "").strip()
+
+        if provider == "openai" and config.OPENAI_API_KEY:
+            from openai import OpenAI
+
+            client = OpenAI(api_key=config.OPENAI_API_KEY, base_url=config.OPENAI_BASE_URL)
+            resp = client.chat.completions.create(
+                model=config.OPENAI_MODEL,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_query},
+                ],
+            )
+            return str(resp.choices[0].message.content or "").strip()
+
+        import httpx
+
+        resp = httpx.post(
+            f"{config.OLLAMA_HOST.rstrip('/')}/api/chat",
+            json={
+                "model": config.LLM_MODEL,
+                "stream": False,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_query},
+                ],
+            },
+            timeout=120.0,
+        )
+        resp.raise_for_status()
+        return str(resp.json().get("message", {}).get("content", "")).strip()
+
+    def ask_expert(
+        self,
+        query: str,
+        top_k: int = 12,
+        history: Optional[List[Dict[str, str]]] = None,
+        status_callback: Optional[Callable[[str, str], None]] = None,
+        use_research_agent: Optional[bool] = None,
+    ) -> Dict[str, Any]:
+        """統一問答入口：歧義偵測 -> 雙軌檢索 -> 多輪研究代理或單輪生成 -> 防幻覺強制審計。"""
+        started = time.perf_counter()
+        _ = history
+
+        if status_callback:
+            status_callback("retrieving", "正在檢索原廠靜態手冊與動態知識庫...")
+
+        ambiguity = self.ambiguity_detector.detect(query)
+        error_codes = self.auditor.extract_error_codes(query)
+        expanded_query = self._expand_query(query)
+        contexts = self.primary_store.hybrid_search(
+            query=expanded_query,
+            top_k=top_k,
+            exact_terms=error_codes if error_codes else None,
+        )
+
+        enable_agent = (
+            config.RESEARCH_AGENT_ENABLED
+            if use_research_agent is None
+            else bool(use_research_agent)
+        )
+        if enable_agent and config.LLM_PROVIDER.lower() in ("gemini", "openai"):
+            answer, contexts, audit = self.research_agent.run_research(
+                query=query,
+                initial_contexts=contexts,
+                system_prompt_builder=self._build_system_prompt,
+                status_callback=status_callback,
+            )
+        else:
+            system_prompt = self._build_system_prompt(contexts)
+            answer = self._call_llm(system_prompt=system_prompt, user_query=query)
+            audit = self.auditor.audit_answer(answer)
+
+        return {
+            "product_id": config.PRODUCT_ID,
+            "query": query,
+            "answer": answer,
+            "sources": [c.get("metadata", {}) for c in contexts],
+            "ambiguity": ambiguity,
+            "audit": audit,
+            "elapsed_ms": int((time.perf_counter() - started) * 1000),
+        }
+
+
+_ENGINE_SINGLETON: Optional[ExpertRAGEngine] = None
+
+
+def get_engine() -> ExpertRAGEngine:
+    """取得中央引擎單例，供 CLI / MCP / Web Portal 共用。"""
+    global _ENGINE_SINGLETON
+    if _ENGINE_SINGLETON is None:
+        _ENGINE_SINGLETON = ExpertRAGEngine()
+    return _ENGINE_SINGLETON
+
+
+def ask_expert(
+    query: str,
+    top_k: int = 12,
+    history: Optional[List[Dict[str, str]]] = None,
+    status_callback: Optional[Callable[[str, str], None]] = None,
+    use_research_agent: Optional[bool] = None,
+) -> Dict[str, Any]:
+    """公開 SSOT 問答函式。"""
+    return get_engine().ask_expert(
+        query=query,
+        top_k=top_k,
+        history=history,
+        status_callback=status_callback,
+        use_research_agent=use_research_agent,
+    )

@@ -1,0 +1,66 @@
+"""
+官方手冊真理審計與防幻覺防線 (Grounding Auditor)
+在回覆輸出前核對產品 CLI 白名單、攔截常見幻想指令、並驗證原廠出處引用標籤。
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any, Dict, List, Set
+
+import config
+
+
+class GroundingAuditor:
+    """依據產品專屬白名單、禁用指令表與引述規範，對 LLM 回覆執行防幻覺審計。"""
+
+    def __init__(self) -> None:
+        grounding_cfg = config.PROFILE.get("grounding", {})
+        allowlist_rel = str(grounding_cfg.get("cli_allowlist_file", "config/cli_allowlist.json"))
+        self.allowlist_path: Path = config.BASE_DIR / allowlist_rel
+        self.cli_allowlist: Set[str] = self._load_allowlist()
+        self.cli_blocklist: Dict[str, str] = dict(grounding_cfg.get("cli_blocklist", {}))
+        self.error_patterns: List[re.Pattern[str]] = [
+            re.compile(pat) for pat in grounding_cfg.get("error_code_patterns", [])
+        ]
+
+    def _load_allowlist(self) -> Set[str]:
+        """載入產品官方 CLI 指令白名單。"""
+        if not self.allowlist_path.exists():
+            return set()
+        with open(self.allowlist_path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, list):
+            return {str(item).strip() for item in data if str(item).strip()}
+        return {str(item).strip() for item in data.get("commands", []) if str(item).strip()}
+
+    def extract_error_codes(self, text: str) -> List[str]:
+        """從文字中擷取符合產品規範的錯誤代碼。"""
+        found: List[str] = []
+        for pattern in self.error_patterns:
+            found.extend(pattern.findall(text))
+        return sorted(set(found))
+
+    def audit_answer(self, answer: str) -> Dict[str, Any]:
+        """審計模型生成的回覆，回傳合規狀態與違規明細。"""
+        violations: List[str] = []
+
+        # 1. 檢查是否命中已知幻覺禁用指令
+        for bad_cmd, replacement in self.cli_blocklist.items():
+            if re.search(rf"\b{re.escape(bad_cmd)}\b", answer):
+                violations.append(f"偵測到禁用／幻想指令 `{bad_cmd}`（建議改用：{replacement}）")
+
+        # 2. 檢查是否包含合法原廠引用標籤
+        has_citation = bool(
+            re.search(r"\[(來源|非官方社群參考):\s*[^\]]+\]", answer)
+        )
+        if not has_citation:
+            violations.append("回覆缺少標準原廠出處引用標籤（例如 `[來源: ...]`）")
+
+        return {
+            "passed": len(violations) == 0,
+            "violations": violations,
+            "detected_error_codes": self.extract_error_codes(answer),
+        }

@@ -18,3 +18,5 @@ universal-rag-template/
 :memory:.ses
 logs/
 backups/
+decisions.tsv
+

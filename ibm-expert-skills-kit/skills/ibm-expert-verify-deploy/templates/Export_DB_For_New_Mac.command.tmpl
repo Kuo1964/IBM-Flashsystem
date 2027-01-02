@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# 跨 Mac 三層知識庫打包匯出工具 (Export_DB_For_New_Mac.command)
+# 將本機 ~/.<product_id>_kb 與專案設定打包為單一壓縮檔，方便移轉至新電腦
+# ==============================================================================
+set -euo pipefail
+
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "${PROJECT_ROOT}"
+
+PRODUCT_ID=$("${PROJECT_ROOT}/.venv/bin/python" -c "import config; print(config.PRODUCT_ID)")
+LOCAL_DATA_DIR=$("${PROJECT_ROOT}/.venv/bin/python" -c "import config; print(config.LOCAL_DATA_DIR)")
+EXPORT_FILE="${PROJECT_ROOT}/backups/${PRODUCT_ID}_kb_export_$(date +%Y%m%d_%H%M%S).tar.gz"
+mkdir -p "${PROJECT_ROOT}/backups"
+
+echo "📦 正在打包 ${PRODUCT_ID} 三層知識庫 (${LOCAL_DATA_DIR})..."
+tar -czf "${EXPORT_FILE}" -C "$(dirname "${LOCAL_DATA_DIR}")" "$(basename "${LOCAL_DATA_DIR}")"
+echo "✅ 匯出完成：${EXPORT_FILE}"
+echo "💡 在新電腦解壓至家目錄即可直接啟動使用。"

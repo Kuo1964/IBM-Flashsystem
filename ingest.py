@@ -7,7 +7,12 @@ from urllib.parse import urlparse
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
 import config
-from parser import parse_single_page
+from parser import (
+    compute_chunk_dedup_hash,
+    is_toc_nav_chunk,
+    parse_single_page,
+    strip_ibm_boilerplate,
+)
 from vector_store import add_chunks_to_db, delete_source_from_db
 
 def _worker_wrapper(url: str):
@@ -88,13 +93,15 @@ def run_ingestion(mode: str = "all", force: bool = False, max_depth: int = 50, m
                         chunks = res.get("chunks", [])
                         links = res.get("links", [])
                         filtered = []
-                        url_scope = u.split("?")[0].rstrip("/")
                         for c in chunks:
-                            text = c.get("text", "")
-                            # 將網址路徑（含產品與版本）納入去重雜湊，防止新版網頁與舊版共用段落時被整批過濾
-                            h = hashlib.md5(f"{url_scope}::{text}".encode()).hexdigest()
+                            cleaned_text = strip_ibm_boilerplate(c.get("text", ""))
+                            if is_toc_nav_chunk(cleaned_text):
+                                continue
+                            # 跨網頁與跨版本正規化內容去重（對齊 Storage Scale，移除 URL 與版本號差異）
+                            h = compute_chunk_dedup_hash(cleaned_text)
                             if h not in global_hashes:
                                 global_hashes.add(h)
+                                c["text"] = cleaned_text
                                 filtered.append(c)
                         if filtered:
                             add_chunks_to_db(filtered)
@@ -136,13 +143,15 @@ def run_ingestion(mode: str = "all", force: bool = False, max_depth: int = 50, m
                                 chunks = res.get("chunks", [])
                                 links = res.get("links", [])
                                 filtered = []
-                                url_scope = u.split("?")[0].rstrip("/")
                                 for c in chunks:
-                                    text = c.get("text", "")
-                                    # 將網址路徑（含產品與版本）納入去重雜湊，防止新版網頁與舊版共用段落時被整批過濾
-                                    h = hashlib.md5(f"{url_scope}::{text}".encode()).hexdigest()
+                                    cleaned_text = strip_ibm_boilerplate(c.get("text", ""))
+                                    if is_toc_nav_chunk(cleaned_text):
+                                        continue
+                                    # 跨網頁與跨版本正規化內容去重（對齊 Storage Scale，移除 URL 與版本號差異）
+                                    h = compute_chunk_dedup_hash(cleaned_text)
                                     if h not in global_hashes:
                                         global_hashes.add(h)
+                                        c["text"] = cleaned_text
                                         filtered.append(c)
                                 if filtered:
                                     add_chunks_to_db(filtered)

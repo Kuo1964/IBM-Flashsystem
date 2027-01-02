@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IBM FlashSystem AI 專家系統 — 互動式實戰教學</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #f8fafc;
+      --card: #ffffff;
+      --foreground: #0f172a;
+      --muted-foreground: #475569;
+      --border: #cbd5e1;
+      --secondary: #e2e8f0;
+      --primary: #0f62fe;
+      --primary-foreground: #ffffff;
+      --success: #059669;
+      --warning: #d97706;
+      --error: #dc2626;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0f172a;
+        --card: #1e293b;
+        --foreground: #f8fafc;
+        --muted-foreground: #94a3b8;
+        --border: #334155;
+        --secondary: #334155;
+        --primary: #3b82f6;
+        --primary-foreground: #ffffff;
+        --success: #10b981;
+        --warning: #f59e0b;
+        --error: #ef4444;
+      }
+    }
+
+    .fade-in { animation: fadeIn 0.25s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .step-active {
+      border-color: var(--primary) !important;
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased text-base md:text-lg md:h-screen md:flex md:flex-col md:overflow-hidden">
+
+  <!-- 頂部滿版導覽列 -->
+  <header class="shrink-0 border-b border-[var(--border)] bg-[var(--card)]">
+    <div class="w-full px-5 md:px-10 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="px-3 py-1 rounded-md text-sm font-bold bg-[var(--primary)] text-[var(--primary-foreground)] shrink-0">
+          互動教學
+        </span>
+        <h1 class="text-base md:text-xl font-bold truncate">IBM FlashSystem AI 專家知識庫 (Knowledge_DB)</h1>
+      </div>
+
+      <!-- 頁碼與上下頁控制 -->
+      <div class="flex items-center gap-3">
+        <div class="hidden sm:flex items-center gap-2 text-sm">
+          <div class="w-36 h-2.5 rounded-full bg-[var(--secondary)] overflow-hidden">
+            <div id="progressBar" class="h-full bg-[var(--primary)] transition-all duration-300" style="width: 10%"></div>
+          </div>
+          <span id="progressText" class="font-mono font-bold text-base">1 / 10</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="prevPage()" id="btnPrev" class="px-4 py-1.5 rounded-lg border border-[var(--border)] text-sm md:text-base font-bold hover:bg-[var(--secondary)] disabled:opacity-40">
+            ← 上一頁
+          </button>
+          <button onclick="nextPage()" id="btnNext" class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-sm md:text-base font-bold hover:opacity-90 disabled:opacity-40">
+            下一頁 →
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 快速章節跳轉條 -->
+    <div class="w-full px-5 md:px-10 pb-2 flex overflow-x-auto gap-1.5 text-sm">
+      <button onclick="goPage(1)" id="nav-1" class="nav-pill px-3 py-1 rounded font-semibold whitespace-nowrap">1. 封面</button>
+      <button onclick="goPage(2)" id="nav-2" class="nav-pill px-3 py-1 rounded font-semibold whitespace-nowrap">2. 實測對比</button>
+      <button onclick="goPage(3)" id="nav-3" class="nav-pill px-3 py-1 rounded font-semibold whitespace-nowrap">3. RAG 原理</button>
+      <button onclick="goPage(4)" id="nav-4" class="nav-pill px-3 py-1 rounded font-semibold whitespace-nowrap">4. 素材準備</button>
+      <button onclick="goPage(5)" id="nav-5" class="nav-pill px-3 py-1 rounded font-semibold whitespace-nowrap">5. 三層知識庫</button>
+      <button onclick="goPage(6)" id="nav-6" class="nav-pill px-3 py-1 rounded font-semibold whitespace-nowrap">6. AI Agent 實驗</button>
+      <button onclick="goPage(7)" id="nav-7" class="nav-pill px-3 py-1 rounded font-semibold whitespace-nowrap">7. 雙端對齊</button>
+      <button onclick="goPage(8)" id="nav-8" class="nav-pill px-3 py-1 rounded font-semibold whitespace-nowrap">8. 踩坑破案</button>
+      <button onclick="goPage(9)" id="nav-9" class="nav-pill px-3 py-1 rounded font-semibold whitespace-nowrap">9. 成績與維運</button>
+      <button onclick="goPage(10)" id="nav-10" class="nav-pill px-3 py-1 rounded font-semibold whitespace-nowrap">10. 隨堂測驗</button>
+    </div>
+  </header>
+
+  <!-- 滿版單屏主內容區（撐滿整個螢幕剩餘空間） -->
+  <main class="flex-1 min-h-0 w-full px-5 md:px-10 py-4 md:py-6 flex flex-col">
+
+    <!-- P1: 封面 -->
+    <section id="page-1" class="slide-page fade-in flex-1 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 md:p-12 flex flex-col justify-between">
+      <div class="space-y-4">
+        <div class="inline-block px-4 py-1.5 rounded-full text-sm md:text-base font-bold bg-[var(--primary)]/15 text-[var(--primary)]">
+          30 分鐘互動式內部技術教學｜支援鍵盤 ← / → 換頁
+        </div>
+        <h2 class="text-4xl md:text-5xl lg:text-6xl font-extrabold leading-tight">
+          打造零幻覺的 IBM FlashSystem AI 專家
+        </h2>
+        <p class="text-xl md:text-2xl text-[var(--muted-foreground)]">
+          FlashSystem 和 SAN Volume Controller — RAG + AI Agent 三層知識架構與實戰準確率精進
+        </p>
+      </div>
+
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-5 my-4">
+        <div class="p-6 rounded-xl border border-[var(--border)] bg-[var(--background)] flex flex-col justify-center">
+          <div class="text-3xl md:text-4xl font-extrabold text-[var(--primary)]">64 萬+</div>
+          <div class="text-base md:text-lg text-[var(--muted-foreground)] mt-2">官方切片 (3.70 GB)</div>
+        </div>
+        <div class="p-6 rounded-xl border border-[var(--border)] bg-[var(--background)] flex flex-col justify-center">
+          <div class="text-3xl md:text-4xl font-extrabold text-[var(--success)]">三層架構</div>
+          <div class="text-base md:text-lg text-[var(--muted-foreground)] mt-2">紅皮書 + Support + 社群</div>
+        </div>
+        <div class="p-6 rounded-xl border border-[var(--border)] bg-[var(--background)] flex flex-col justify-center">
+          <div class="text-3xl md:text-4xl font-extrabold text-[var(--primary)]">8 大工具</div>
+          <div class="text-base md:text-lg text-[var(--muted-foreground)] mt-2">AI Agent 多輪自主查證</div>
+        </div>
+        <div class="p-6 rounded-xl border border-[var(--border)] bg-[var(--background)] flex flex-col justify-center">
+          <div class="text-3xl md:text-4xl font-extrabold text-[var(--warning)]">497 條</div>
+          <div class="text-base md:text-lg text-[var(--muted-foreground)] mt-2">原廠 CLI 白名單防線</div>
+        </div>
+      </div>
+
+      <div>
+        <button onclick="goPage(2)" class="px-8 py-4 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-lg md:text-xl font-bold hover:opacity-90">
+          開始第一課：震撼實測對比 →
+        </button>
+      </div>
+    </section>
+
+    <!-- P2: 實測對比 -->
+    <section id="page-2" class="slide-page hidden fade-in flex-1 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 md:p-10 flex flex-col justify-between gap-5">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl md:text-3xl font-bold">眼見為憑：面對版本廢除陷阱，裸 LLM vs. 本系統</h2>
+          <p class="text-base md:text-lg text-[var(--muted-foreground)] mt-1">
+            提問：「在 FlashSystem 9.1.0 環境中，如何建立一組 Metro Mirror 一致性群組來同步兩個儲存系統的 Volume？」
+          </p>
+        </div>
+        <div class="inline-flex rounded-xl border border-[var(--border)] p-1.5 bg-[var(--background)] text-base">
+          <button onclick="setCompareMode('bare')" id="btn-bare" class="px-5 py-2.5 rounded-lg font-bold bg-[var(--error)] text-white">❌ 裸 LLM (閉卷)</button>
+          <button onclick="setCompareMode('rag')" id="btn-rag" class="px-5 py-2.5 rounded-lg font-bold text-[var(--muted-foreground)]">✅ Knowledge_DB (開卷)</button>
+        </div>
+      </div>
+
+      <div id="compare-bare" class="flex-1 rounded-xl border-2 border-[var(--error)]/40 bg-[var(--error)]/5 p-6 md:p-8 flex flex-col justify-between gap-4 text-base md:text-lg">
+        <div class="font-bold text-xl md:text-2xl text-[var(--error)]">❌ 裸 LLM 真實回答（被 8.x 舊版記憶誤導）</div>
+        <div class="font-mono text-sm md:text-base bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-2 leading-relaxed">
+          <div>1. 建立一致性群組：<code>mkrcconsistgrp -name CG_MM_DB01 -cluster FS_SiteB</code></div>
+          <div>2. 建立配對關係：<code>mkrcrelationship -master vol1 -aux vol2 ...</code></div>
+          <div>3. 啟動同步：<code>startrcconsistgrp -primary master CG_MM_DB01</code></div>
+          <div class="text-[var(--muted-foreground)] pt-2">註：傳統 Metro Mirror 透過 Remote Copy 建立，而非原則型複寫 (PBR)。</div>
+        </div>
+        <p class="text-[var(--error)] font-bold text-lg md:text-xl">
+          🚨 致命問題：9.1.0+ 已全面廢除傳統 Metro Mirror 並改用 PBR！寫得越像教科書，越害工程師走錯方向。
+        </p>
+      </div>
+
+      <div id="compare-rag" class="hidden flex-1 rounded-xl border-2 border-[var(--success)]/40 bg-[var(--success)]/5 p-6 md:p-8 flex flex-col justify-between gap-4 text-base md:text-lg">
+        <div class="font-bold text-xl md:text-2xl text-[var(--success)]">✅ Knowledge_DB RAG 系統回答（附上原廠頁碼出處）</div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-3 leading-relaxed">
+          <p class="font-bold text-lg text-[var(--warning)]">🚨 版本廢除警示：在 Storage Virtualize 9.1.0+ 中，傳統 Metro Mirror 已被全面廢除！</p>
+          <p>官方唯一標準做法是改用 <strong>Policy-Based Replication (PBR)</strong>：</p>
+          <div class="font-mono text-sm md:text-base space-y-1.5 pl-4 border-l-4 border-[var(--success)]">
+            <div>1. 管理儲存分區：<code>lsgridpartition</code> / <code>managegrid</code> 家族</div>
+            <div>2. 建立磁區群組：<code>mkvg -name &lt;volume_group_name&gt;</code></div>
+            <div>3. 建立同步原則：<code>mkreplicationpolicy -type sync ...</code> 套用至群組</div>
+          </div>
+          <p class="text-base text-[var(--muted-foreground)] pt-1">📚 出處：Architecture Lifecycle Guide &amp; 9.1.0 CLI Guide（第 431, 434 頁）</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- P3: 什麼是 RAG -->
+    <section id="page-3" class="slide-page hidden fade-in flex-1 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 md:p-10 flex flex-col justify-between gap-5">
+      <div>
+        <h2 class="text-2xl md:text-3xl font-bold">什麼是 RAG？就是讓 AI 從「閉卷考試」變成「開卷考試」</h2>
+        <p class="text-base md:text-lg text-[var(--muted-foreground)] mt-1">點擊下方三個步驟，看懂 AI 如何「先翻書、再回答」：</p>
+      </div>
+
+      <div class="flex-1 grid grid-cols-1 md:grid-cols-3 gap-5">
+        <button onclick="selectRagStep(1)" id="rag-step-1" class="text-left p-6 md:p-7 rounded-xl border-2 border-[var(--border)] step-active bg-[var(--background)] flex flex-col justify-center">
+          <div class="text-base font-bold text-[var(--primary)]">步驟 1：Retrieval</div>
+          <div class="text-2xl font-bold mt-2">檢索找書</div>
+          <p class="text-base md:text-lg text-[var(--muted-foreground)] mt-3 leading-relaxed">把問題轉成關鍵字與向量，從本地官方資料庫翻出正確手冊頁碼。</p>
+        </button>
+        <button onclick="selectRagStep(2)" id="rag-step-2" class="text-left p-6 md:p-7 rounded-xl border-2 border-[var(--border)] bg-[var(--background)] flex flex-col justify-center">
+          <div class="text-base font-bold text-[var(--primary)]">步驟 2：Augmented</div>
+          <div class="text-2xl font-bold mt-2">增強組裝</div>
+          <p class="text-base md:text-lg text-[var(--muted-foreground)] mt-3 leading-relaxed">把原廠手冊原文＋「無出處即無效」規則一起交給大模型。</p>
+        </button>
+        <button onclick="selectRagStep(3)" id="rag-step-3" class="text-left p-6 md:p-7 rounded-xl border-2 border-[var(--border)] bg-[var(--background)] flex flex-col justify-center">
+          <div class="text-base font-bold text-[var(--primary)]">步驟 3：Generation</div>
+          <div class="text-2xl font-bold mt-2">整理生成</div>
+          <p class="text-base md:text-lg text-[var(--muted-foreground)] mt-3 leading-relaxed">AI 只負責整理成繁中步驟，最後通過 497 條白名單審計才輸出。</p>
+        </button>
+      </div>
+
+      <div id="rag-step-detail" class="p-6 rounded-xl bg-[var(--secondary)] text-lg leading-relaxed">
+        💡 <strong>步驟 1 重點</strong>：系統不讓大模型憑空背書，而是先透過 ChromaDB 語意搜尋 + SQLite FTS5 關鍵字 + 2,732 筆 CMMVC 錯誤碼字典，精準鎖定原廠段落！
+      </div>
+    </section>
+
+    <!-- P4: 本地向量資料庫素材準備 -->
+    <section id="page-4" class="slide-page hidden fade-in flex-1 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 md:p-10 flex flex-col justify-between gap-5">
+      <div>
+        <h2 class="text-2xl md:text-3xl font-bold">建立本地端向量資料庫：需要哪些素材？怎麼處理？</h2>
+        <p class="text-base md:text-lg text-[var(--muted-foreground)] mt-1">Garbage In, Garbage Out — 準確率的第一道防線是乾淨且多模態的素材準備。</p>
+      </div>
+
+      <div class="flex-1 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div class="p-6 rounded-xl border border-[var(--border)] bg-[var(--background)] flex flex-col justify-center space-y-3">
+          <div class="text-xl font-bold text-[var(--primary)]">1. 收齊 4 類素材</div>
+          <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+            • 101 本官方 Redbooks PDF<br>
+            • Support 通告 &amp; Release Notes<br>
+            • 2,732 錯誤碼 + 497 CLI 白名單<br>
+            • 手冊內的接線/拓撲圖
+          </p>
+        </div>
+        <div class="p-6 rounded-xl border border-[var(--border)] bg-[var(--background)] flex flex-col justify-center space-y-3">
+          <div class="text-xl font-bold text-[var(--error)]">2. 清洗目錄雜訊</div>
+          <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+            • 用 TOC Filter 過濾 <code>...... 114</code> 目錄頁。<br>
+            • 剔除超連結超過 50% 的網頁側邊欄，不讓垃圾佔據前幾名。
+          </p>
+        </div>
+        <div class="p-6 rounded-xl border border-[var(--border)] bg-[var(--background)] flex flex-col justify-center space-y-3">
+          <div class="text-xl font-bold text-[var(--warning)]">3. 本地 AI 看圖</div>
+          <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+            • 用本地離線 Ollama <code>llama3.2-vision</code> 看懂接線圖並轉成繁中摘要。<br>
+            • 機密圖表完全免上傳雲端！
+          </p>
+        </div>
+        <div class="p-6 rounded-xl border border-[var(--border)] bg-[var(--background)] flex flex-col justify-center space-y-3">
+          <div class="text-xl font-bold text-[var(--success)]">4. 切片與向量化</div>
+          <p class="text-base text-[var(--muted-foreground)] leading-relaxed">
+            • 每 800 字切一段（重疊 150 字），保留檔名頁碼。<br>
+            • 轉為 768 維向量存進 ChromaDB（主庫 640,765 筆 / 3.70 GB）。
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- P5: 三層獨立知識架構 -->
+    <section id="page-5" class="slide-page hidden fade-in flex-1 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 md:p-10 flex flex-col justify-between gap-5">
+      <div>
+        <h2 class="text-2xl md:text-3xl font-bold">最新架構升級：為什麼把知識庫拆成「獨立三層」？</h2>
+        <p class="text-base md:text-lg text-[var(--muted-foreground)] mt-1">點擊下方三層架構，查看我們如何兼顧「靜態權威」與「每週動態情報」：</p>
+      </div>
+
+      <div class="flex-1 grid grid-cols-1 md:grid-cols-3 gap-5">
+        <button onclick="selectTier(1)" id="tier-1" class="text-left p-6 md:p-7 rounded-xl border-2 border-[var(--border)] step-active bg-[var(--background)] flex flex-col justify-center">
+          <div class="text-base font-bold text-[var(--primary)]">第一層（最高權威）</div>
+          <div class="text-2xl font-bold mt-2">官方紅皮書主庫</div>
+          <div class="text-base text-[var(--muted-foreground)] mt-3">3.70 GB｜640,765 筆切片｜受保護不可寫入</div>
+        </button>
+        <button onclick="selectTier(2)" id="tier-2" class="text-left p-6 md:p-7 rounded-xl border-2 border-[var(--border)] bg-[var(--background)] flex flex-col justify-center">
+          <div class="text-base font-bold text-[var(--success)]">第二層（動態情報）</div>
+          <div class="text-2xl font-bold mt-2">IBM Support 動態庫</div>
+          <div class="text-base text-[var(--muted-foreground)] mt-3">~220 MB｜TechNotes + Release Notes + APAR</div>
+        </button>
+        <button onclick="selectTier(3)" id="tier-3" class="text-left p-6 md:p-7 rounded-xl border-2 border-[var(--border)] bg-[var(--background)] flex flex-col justify-center">
+          <div class="text-base font-bold text-[var(--warning)]">第三層（補充線索）</div>
+          <div class="text-2xl font-bold mt-2">IBM 社群 Q&amp;A 參考庫</div>
+          <div class="text-base text-[var(--muted-foreground)] mt-3">16.4 MB｜Higher Logic 討論區｜社群參考</div>
+        </button>
+      </div>
+
+      <div id="tier-detail" class="p-6 rounded-xl bg-[var(--secondary)] text-lg leading-relaxed">
+        📘 <strong>第一層（官方權威主庫）</strong>：存放在 <code>~/.ibm_flashsystem_kb/vector_db</code>（3.70 GB / 640,765 筆切片），收錄官方 Redbooks PDF 與圖表摘要。程式碼設有防破壞紅線，嚴禁爬蟲隨意寫入污染。
+      </div>
+    </section>
+
+    <!-- P6: AI Agent 互動實驗 -->
+    <section id="page-6" class="slide-page hidden fade-in flex-1 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 md:p-10 flex flex-col justify-between gap-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-2xl md:text-3xl font-bold">AI Agent 實戰演練：像資深工程師一樣「多輪查證」</h2>
+          <p class="text-base text-[var(--muted-foreground)] mt-1">點擊「▶ 下一步演練」觀察 <code>ResearchAgent</code> 的 ReAct 思考鏈，或點擊右側 8 大工具：</p>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="advanceAgentStep()" class="px-5 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-base font-bold">
+            ▶ 下一步演練 (<span id="agentStepNum">1</span>/4)
+          </button>
+          <button onclick="resetAgentStep()" class="px-4 py-2.5 rounded-xl border border-[var(--border)] text-base font-bold">重置</button>
+        </div>
+      </div>
+
+      <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-0">
+        <div id="agent-sim-box" class="lg:col-span-6 rounded-xl border border-[var(--border)] bg-[var(--background)] p-5 space-y-3 text-sm md:text-base font-mono leading-relaxed overflow-y-auto">
+          <div class="text-[var(--primary)] font-bold">[Round 1 - Reason 思考] 收到提問：「FS9500 升級 9.1.x 後遇到某已知 APAR 問題，怎麼排查並確認修復指令？」</div>
+          <div class="text-[var(--muted-foreground)]">點擊右上角「▶ 下一步演練」，觀察 Agent 如何主動選擇工具...</div>
+        </div>
+
+        <div class="lg:col-span-6 flex flex-col justify-between gap-3">
+          <div class="grid grid-cols-2 gap-2.5 text-sm md:text-base flex-1">
+            <button onclick="showToolInfo(0)" class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] text-left font-mono truncate">1. search_knowledge_base</button>
+            <button onclick="showToolInfo(1)" class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] text-left font-mono truncate">2. inspect_redbook_toc</button>
+            <button onclick="showToolInfo(2)" class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] text-left font-mono truncate">3. read_pdf_pages</button>
+            <button onclick="showToolInfo(3)" class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] text-left font-mono truncate">4. verify_cli_commands</button>
+            <button onclick="showToolInfo(4)" class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] text-left font-mono truncate">5. search_support_bulletins</button>
+            <button onclick="showToolInfo(5)" class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] text-left font-mono truncate">6. fetch_live_ibm_support</button>
+            <button onclick="showToolInfo(6)" class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] text-left font-mono truncate">7. query_release_note_issues</button>
+            <button onclick="showToolInfo(7)" class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] text-left font-mono truncate">8. search_community_qa</button>
+          </div>
+          <div id="tool-info-box" class="p-4 rounded-xl bg-[var(--secondary)] text-base leading-relaxed">
+            🛠️ 點擊上方任一工具按鈕，查看該工具在多輪查證中的作用。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- P7: 雙端對齊工程 -->
+    <section id="page-7" class="slide-page hidden fade-in flex-1 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 md:p-10 flex flex-col justify-between gap-5">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl md:text-3xl font-bold">雙端對齊工程：讓「網頁版」達到跟「IDE 專家」一樣的水準</h2>
+          <p class="text-base md:text-lg text-[var(--muted-foreground)] mt-1">以 <code>CMMVC1026E</code> 為例，切換查看為什麼早期兩邊答得不一樣：</p>
+        </div>
+        <div class="inline-flex rounded-xl border border-[var(--border)] p-1.5 bg-[var(--background)] text-base">
+          <button onclick="setParityMode('before')" id="btn-parity-before" class="px-5 py-2.5 rounded-lg bg-[var(--error)] text-white font-bold">改造前</button>
+          <button onclick="setParityMode('after')" id="btn-parity-after" class="px-5 py-2.5 rounded-lg text-[var(--muted-foreground)] font-bold">改造後 (4 大動作)</button>
+        </div>
+      </div>
+
+      <div id="parity-before" class="flex-1 p-8 rounded-xl border-2 border-[var(--error)]/40 bg-[var(--error)]/5 text-lg md:text-xl flex flex-col justify-center space-y-4 leading-relaxed">
+        <p class="font-bold text-2xl text-[var(--error)]">❌ 改造前 Web Portal 回覆：「您無需執行任何操作」</p>
+        <p>1. <strong>推理模式不同</strong>：舊網頁版是「查一次就直出」的開環流水線，沒中就沒救了。</p>
+        <p>2. <strong>目錄超連結污染</strong>：爬蟲抓入側邊欄目錄，把真正解釋錯誤碼的正文擠出 Top-K。</p>
+        <p>3. <strong>手冊字面陷阱</strong>：原廠對分區限制常寫 <code>User response: None</code>（意指架構禁止此操作），沒提示詞引導就直接照翻！</p>
+      </div>
+
+      <div id="parity-after" class="hidden flex-1 p-8 rounded-xl border-2 border-[var(--success)]/40 bg-[var(--success)]/5 text-lg md:text-xl flex flex-col justify-center space-y-4 leading-relaxed">
+        <p class="font-bold text-2xl text-[var(--success)]">✅ 改造後 4 大動作，雙端回答水準完全看齊！</p>
+        <p>1. <strong>統一大腦 + Agent 下放</strong>：Web 端共用 <code>rag_core.py</code> 與 8 大工具多輪查證能力。</p>
+        <p>2. <strong>錯誤碼直通車</strong>：2,732 筆 CMMVC 存進獨立 SQLite，0.001 秒命中並置頂。</p>
+        <p>3. <strong>目錄降噪</strong>：<code>is_pure_toc_chunk</code> 濾除超連結 &gt;50% 的目錄頁面。</p>
+        <p>4. <strong>升級專家提示詞</strong>：禁止死板回「無需操作」，強制解析 Storage Partition 限制、給出 <code>lshost</code> 等排查指令與雙向方案！</p>
+      </div>
+    </section>
+
+    <!-- P8: 三大踩坑破案現場 -->
+    <section id="page-8" class="slide-page hidden fade-in flex-1 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 md:p-10 flex flex-col justify-between gap-5">
+      <div>
+        <h2 class="text-2xl md:text-3xl font-bold">三大精選踩坑破案現場（點擊切換案件）</h2>
+        <p class="text-base md:text-lg text-[var(--muted-foreground)] mt-1">每次修復真實 Bug 後，我們都把它鎖進自動化回歸測試裡！</p>
+      </div>
+
+      <div class="flex flex-wrap gap-3 text-base">
+        <button onclick="selectPitfall(1)" id="pit-btn-1" class="px-5 py-2.5 rounded-xl border-2 border-[var(--border)] step-active font-bold">案件 1：目錄頁 &amp; MTU 9000</button>
+        <button onclick="selectPitfall(2)" id="pit-btn-2" class="px-5 py-2.5 rounded-xl border-2 border-[var(--border)] font-bold">案件 2：髒資料繞過白名單</button>
+        <button onclick="selectPitfall(3)" id="pit-btn-3" class="px-5 py-2.5 rounded-xl border-2 border-[var(--border)] font-bold">案件 3：115 秒 Cloudflare 524 逾時</button>
+      </div>
+
+      <div id="pitfall-panel" class="flex-1 p-8 rounded-xl border border-[var(--border)] bg-[var(--background)] text-lg md:text-xl flex flex-col justify-center space-y-4 leading-relaxed">
+        <div class="font-bold text-2xl text-[var(--error)]">🚨 案發現場 (D-01 &amp; D-06)：AI 讀了一堆目錄頁、還把 MTU 9000 當錯誤碼</div>
+        <p><strong>症狀</strong>：問設定步驟，前三名全是 <code>...... 114</code> 目錄頁；問網路 MTU 1500/9000，系統竟回答「已偵測到錯誤碼 1500 與 9000」！</p>
+        <p><strong>修復與成效</strong>：實作 <code>TOC Chunk Filter</code> 過濾目錄（Top-5 雜訊降低 <strong>87%</strong>）；建立常見網路數值排除清單 <code>{1024, 1500, 4096, 8080, 9000}</code>，並要求必須符合 CMMVC 或字典才觸發錯誤碼通道。</p>
+      </div>
+    </section>
+
+    <!-- P9: 測試成績 & 企業級維運 -->
+    <section id="page-9" class="slide-page hidden fade-in flex-1 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 md:p-10 flex flex-col justify-between gap-5">
+      <h2 class="text-2xl md:text-3xl font-bold">量化測試成績單與企業級維運保障</h2>
+
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-5 text-center">
+        <div class="p-6 rounded-xl border border-[var(--border)] bg-[var(--background)]">
+          <div class="text-3xl md:text-4xl font-extrabold text-[var(--primary)]">80% ➔ 100%</div>
+          <div class="text-base text-[var(--muted-foreground)] mt-2">30 組錯誤碼多跳驗證</div>
+        </div>
+        <div class="p-6 rounded-xl border border-[var(--border)] bg-[var(--background)]">
+          <div class="text-3xl md:text-4xl font-extrabold text-[var(--success)]">90% PASS</div>
+          <div class="text-base text-[var(--muted-foreground)] mt-2">10 大跨架構矛盾評測</div>
+        </div>
+        <div class="p-6 rounded-xl border border-[var(--border)] bg-[var(--background)]">
+          <div class="text-3xl md:text-4xl font-extrabold text-[var(--primary)]">100% 攔截</div>
+          <div class="text-base text-[var(--muted-foreground)] mt-2">chvolumegroup -suspend</div>
+        </div>
+        <div class="p-6 rounded-xl border border-[var(--border)] bg-[var(--background)]">
+          <div class="text-3xl md:text-4xl font-extrabold text-[var(--warning)]">115s ➔ 32s</div>
+          <div class="text-base text-[var(--muted-foreground)] mt-2">並行生成解決 524 逾時</div>
+        </div>
+      </div>
+
+      <div class="flex-1 grid grid-cols-1 md:grid-cols-3 gap-5 text-base">
+        <div class="p-6 rounded-xl border border-[var(--border)] bg-[var(--background)] flex flex-col justify-center space-y-2">
+          <div class="text-xl font-bold text-[var(--primary)]">🔐 審核制認證 &amp; BYOK</div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed">新帳號須管理員核准、5 次失敗鎖定、JWT 即時撤銷；管理員可在網頁動態更換 Gemini / OpenAI Key。</p>
+        </div>
+        <div class="p-6 rounded-xl border border-[var(--border)] bg-[var(--background)] flex flex-col justify-center space-y-2">
+          <div class="text-xl font-bold text-[var(--primary)]">📊 全量審計軌跡</div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed"><code>storage_audit.db</code> 完整記錄提問、回答、引用 JSON、Token 用量與耗時，持續反哺知識庫。</p>
+        </div>
+        <div class="p-6 rounded-xl border border-[var(--border)] bg-[var(--background)] flex flex-col justify-center space-y-2">
+          <div class="text-xl font-bold text-[var(--success)]">🔄 自動排程 &amp; 一鍵搬遷</div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed">macOS <code>launchd</code> 每週自動同步 Support 與 Release Notes；<code>bob_installer.py</code> 支援跨 Mac 一鍵還原。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- P10: 隨堂互動測驗 -->
+    <section id="page-10" class="slide-page hidden fade-in flex-1 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 md:p-10 flex flex-col justify-between gap-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-2xl md:text-3xl font-bold">隨堂互動測驗（單題挑戰）</h2>
+          <p class="text-base text-[var(--muted-foreground)] mt-0.5">點擊選項立即批改並看白話解析！</p>
+        </div>
+        <div class="flex items-center gap-4 text-lg md:text-xl font-bold font-mono">
+          <span>進度：<span id="quizIdxText">1</span> / 5</span>
+          <span class="text-[var(--primary)]">得分：<span id="quizScore">0</span> / 5</span>
+        </div>
+      </div>
+
+      <div id="quizSingleCard" class="flex-1 p-6 md:p-8 rounded-xl border border-[var(--border)] bg-[var(--background)] flex flex-col justify-center space-y-4"></div>
+
+      <div class="flex items-center justify-between">
+        <button onclick="prevQuiz()" id="btnQuizPrev" class="px-5 py-2.5 rounded-xl border border-[var(--border)] text-base font-bold disabled:opacity-40">← 上一題</button>
+        <div class="flex gap-3">
+          <button onclick="resetQuiz()" class="px-5 py-2.5 rounded-xl border border-[var(--border)] text-base font-bold">🔄 重測</button>
+          <button onclick="nextQuiz()" id="btnQuizNext" class="px-5 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-base font-bold disabled:opacity-40">下一題 →</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    let currentPage = 1;
+    const totalPages = 10;
+
+    function goPage(p) {
+      if (p < 1 || p > totalPages) return;
+      currentPage = p;
+      document.querySelectorAll('.slide-page').forEach(el => el.classList.add('hidden'));
+      document.getElementById('page-' + p).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-pill').forEach((btn, idx) => {
+        if (idx + 1 === p) {
+          btn.classList.add('bg-[var(--primary)]', 'text-[var(--primary-foreground)]');
+          btn.classList.remove('text-[var(--muted-foreground)]', 'hover:bg-[var(--secondary)]');
+        } else {
+          btn.classList.remove('bg-[var(--primary)]', 'text-[var(--primary-foreground)]');
+          btn.classList.add('text-[var(--muted-foreground)]', 'hover:bg-[var(--secondary)]');
+        }
+      });
+
+      document.getElementById('progressBar').style.width = (p * 10) + '%';
+      document.getElementById('progressText').textContent = p + ' / ' + totalPages;
+      document.getElementById('btnPrev').disabled = (p === 1);
+      document.getElementById('btnNext').disabled = (p === totalPages);
+    }
+    function nextPage() { goPage(currentPage + 1); }
+    function prevPage() { goPage(currentPage - 1); }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') nextPage();
+      if (e.key === 'ArrowLeft') prevPage();
+    });
+
+    // P2 對比
+    function setCompareMode(mode) {
+      const bare = document.getElementById('compare-bare');
+      const rag = document.getElementById('compare-rag');
+      const btnBare = document.getElementById('btn-bare');
+      const btnRag = document.getElementById('btn-rag');
+      if (mode === 'bare') {
+        bare.classList.remove('hidden'); rag.classList.add('hidden');
+        btnBare.className = 'px-5 py-2.5 rounded-lg font-bold bg-[var(--error)] text-white';
+        btnRag.className = 'px-5 py-2.5 rounded-lg font-bold text-[var(--muted-foreground)]';
+      } else {
+        bare.classList.add('hidden'); rag.classList.remove('hidden');
+        btnRag.className = 'px-5 py-2.5 rounded-lg font-bold bg-[var(--success)] text-white';
+        btnBare.className = 'px-5 py-2.5 rounded-lg font-bold text-[var(--muted-foreground)]';
+      }
+    }
+
+    // P3 RAG 三步驟
+    const ragDetails = {
+      1: '💡 <strong>步驟 1 重點</strong>：系統不讓大模型憑空背書，而是先透過 ChromaDB 語意搜尋 + SQLite FTS5 關鍵字 + 2,732 筆 CMMVC 錯誤碼字典，精準鎖定原廠段落！',
+      2: '💡 <strong>步驟 2 重點</strong>：把找到的原廠段落、頁碼與「無出處即無效」鐵律組裝起來，讓大模型只能在官方證據的邊界內作答。',
+      3: '💡 <strong>步驟 3 重點</strong>：大模型整理出繁體中文解答後，還要再經過 GroundingAuditor（497 條官方白名單）把關，確定無幻覺指令才送出。'
+    };
+    function selectRagStep(n) {
+      [1, 2, 3].forEach(i => document.getElementById('rag-step-' + i).classList.toggle('step-active', i === n));
+      document.getElementById('rag-step-detail').innerHTML = ragDetails[n];
+    }
+
+    // P5 三層架構
+    const tierDetails = {
+      1: '📘 <strong>第一層（官方權威主庫）</strong>：存放在 <code>~/.ibm_flashsystem_kb/vector_db</code>（3.70 GB / 640,765 筆切片），收錄官方 Redbooks PDF 與圖表摘要。程式碼設有防破壞紅線，嚴禁爬蟲隨意寫入污染。',
+      2: '📗 <strong>第二層（IBM Support 動態庫）</strong>：存放在 <code>support_kb.sqlite3</code> (33.5 MB) 與獨立向量庫 (186 MB)，整合 TechNotes、安全通告與 3 軌 Fix Central Release Notes / APAR（區分 fixed 與 open_known_issue），每週背景自動同步。',
+      3: '📙 <strong>第三層（IBM 社群 Q&amp;A 參考庫）</strong>：<code>community_vector_db</code> (16.4 MB)，透過 <code>community_crawler.py</code> 抓取 IBM Higher Logic 討論區實戰經驗，嚴格標註為「社群參考」，不覆蓋原廠手冊的權威性。'
+    };
+    function selectTier(t) {
+      [1, 2, 3].forEach(i => document.getElementById('tier-' + i).classList.toggle('step-active', i === t));
+      document.getElementById('tier-detail').innerHTML = tierDetails[t];
+    }
+
+    // P6 AI Agent 模擬
+    let agentStep = 1;
+    const agentLogs = [
+      '<div class="text-[var(--primary)] font-bold">[Round 1 - Reason 思考] 收到提問：「FS9500 升級 9.1.x 後遇到某已知 APAR 問題，怎麼排查並確認修復指令？」</div><div class="text-[var(--muted-foreground)]">點擊「▶ 下一步演練」，觀察 Agent 如何主動選擇工具...</div>',
+      '<div class="text-[var(--primary)] font-bold">[Round 2 - Act 行動] 主動呼叫 <code>query_release_note_issues</code> + <code>search_support_bulletins</code></div><div>➔ 查出該 APAR 屬於 <code>open_known_issue</code> 或已在 9.1.2 <code>fixed</code>，並取得官方通告連結！</div>',
+      '<div class="text-[var(--warning)] font-bold">[Round 3 - Observe 補查] 發現缺前置步驟，主動呼叫 <code>read_pdf_pages</code> 與 <code>verify_cli_commands</code></div><div>➔ 翻閱 9.1.0 CLI 手冊原頁，並確認指令在 497 條官方白名單內！</div>',
+      '<div class="text-[var(--success)] font-bold">[Round 4 - 合成輸出] 證據齊全！產出帶原廠頁碼、Support 可點擊連結與合規 CLI 的完整解答。</div>'
+    ];
+    function advanceAgentStep() {
+      agentStep = agentStep < 4 ? agentStep + 1 : 4;
+      document.getElementById('agentStepNum').textContent = agentStep;
+      document.getElementById('agent-sim-box').innerHTML = agentLogs.slice(0, agentStep).join('<hr class="border-[var(--border)] my-2" />');
+    }
+    function resetAgentStep() {
+      agentStep = 1;
+      document.getElementById('agentStepNum').textContent = 1;
+      document.getElementById('agent-sim-box').innerHTML = agentLogs[0];
+    }
+
+    const toolInfos = [
+      '1. <strong>search_knowledge_base</strong>：檢索 3.70 GB 官方紅皮書主庫與 Vision 圖表摘要。',
+      '2. <strong>inspect_redbook_toc</strong>：直接查看某本紅皮書的完整章節目錄，定位章節所在頁碼。',
+      '3. <strong>read_pdf_pages</strong>：當切片上下文被切斷時，直接翻閱 PDF 指定頁碼的完整原文。',
+      '4. <strong>verify_cli_commands</strong>：即時查證指令與 -flag 旗標是否符合 9.1.0 官方 497 條白名單。',
+      '5. <strong>search_support_bulletins</strong>：搜尋本地同步的 IBM Support TechNotes 與安全漏洞通告。',
+      '6. <strong>fetch_live_ibm_support</strong>：當本地尚無最新公告時，即時連線補抓指定 IBM 官方頁面。',
+      '7. <strong>query_release_note_issues</strong>：查詢各版本 Release Notes 內的 APAR 與 fixed / open_known_issue 狀態。',
+      '8. <strong>search_community_qa</strong>：檢索 IBM Community 討論區的實戰經驗作為補充線索。'
+    ];
+    function showToolInfo(idx) {
+      document.getElementById('tool-info-box').innerHTML = '🛠️ ' + toolInfos[idx];
+    }
+
+    // P7 雙端對齊
+    function setParityMode(mode) {
+      const b = document.getElementById('parity-before');
+      const a = document.getElementById('parity-after');
+      const bb = document.getElementById('btn-parity-before');
+      const ba = document.getElementById('btn-parity-after');
+      if (mode === 'before') {
+        b.classList.remove('hidden'); a.classList.add('hidden');
+        bb.className = 'px-5 py-2.5 rounded-lg bg-[var(--error)] text-white font-bold';
+        ba.className = 'px-5 py-2.5 rounded-lg text-[var(--muted-foreground)] font-bold';
+      } else {
+        b.classList.add('hidden'); a.classList.remove('hidden');
+        ba.className = 'px-5 py-2.5 rounded-lg bg-[var(--success)] text-white font-bold';
+        bb.className = 'px-5 py-2.5 rounded-lg text-[var(--muted-foreground)] font-bold';
+      }
+    }
+
+    // P8 踩坑
+    const pitfalls = {
+      1: '<div class="font-bold text-2xl text-[var(--error)]">🚨 案發現場 (D-01 &amp; D-06)：AI 讀了一堆目錄頁、還把 MTU 9000 當錯誤碼</div><p><strong>症狀</strong>：問設定步驟，前三名全是 <code>...... 114</code> 目錄頁；問網路 MTU 1500/9000，系統竟回答「已偵測到錯誤碼 1500 與 9000」！</p><p><strong>修復與成效</strong>：實作 <code>TOC Chunk Filter</code> 過濾目錄（Top-5 雜訊降低 <strong>87%</strong>）；建立常見網路數值排除清單 <code>{1024, 1500, 4096, 8080, 9000}</code>，並要求必須符合 CMMVC 或字典才觸發錯誤碼通道。</p>',
+      2: '<div class="font-bold text-2xl text-[var(--error)]">🚨 案發現場 (D-09)：髒檔案混進知識庫，還騙過了 497 條白名單！</div><p><strong>症狀</strong>：PBHA 擴充硬碟竟輸出不存在的 <code>chvolumegroup -suspend / -resume</code>。</p><p><strong>原因與修復</strong>：第三方 SOP 污染 FTS5，且舊版白名單「只看指令第一個字」而放行。我們清理庫並重建 REDP-5704 官方指南，將 <code>GroundingAuditor</code> 升級為<strong>參數級檢查</strong>（強制糾正為 <code>chvolumegroupreplication -mode independent</code>），寫成回歸測試鎖死漏洞（攔截率 100%）。</p>',
+      3: '<div class="font-bold text-2xl text-[var(--error)]">🚨 案發現場 (D-05 &amp; D-07)：115 秒 Cloudflare 524 逾時與多輪對話漂移</div><p><strong>症狀</strong>：原本串行三段生成耗時 115 秒，撞上 Cloudflare 100 秒斷線牆；多輪提問切換主題時被舊對話綁架。</p><p><strong>修復與成效</strong>：改用 <code>asyncio.gather</code> 並行生成 + FTS5 秒級檢索，耗時降至 <strong>28–35 秒</strong>；導入 <code>Smart Context Isolation</code>，偵測切換主題即隔離舊檢索包袱，漂移率降至 0%。</p>'
+    };
+    function selectPitfall(p) {
+      [1, 2, 3].forEach(i => document.getElementById('pit-btn-' + i).classList.toggle('step-active', i === p));
+      document.getElementById('pitfall-panel').innerHTML = pitfalls[p];
+    }
+
+    // P10 單題輪播測驗
+    const quizData = [
+      {
+        q: '1. 在 IBM Storage Virtualize 9.1.0+ 環境中，面對「如何建立 Metro Mirror 一致性群組」的提問，為什麼裸 LLM 容易答錯？',
+        opts: ['A. 因為 9.1.0 已全面廢除傳統 Metro Mirror，改由 PBR 取代，但裸 LLM 受 8.x 舊文章誤導', 'B. 因為 Metro Mirror 只能在 Windows 執行', 'C. 因為 9.1.0 不支援一致性群組'],
+        ans: 0,
+        exp: '正確！9.1.0+ 官方已廢除傳統 Metro Mirror / Global Mirror，標準做法是改用 Policy-Based Replication (PBR)。'
+      },
+      {
+        q: '2. 為什麼我們要把「IBM Support 動態庫」與「社群 Q&A 庫」獨立建庫，而不是直接塞進 3.70 GB 主向量庫？',
+        opts: ['A. 因為 ChromaDB 只能存 100 筆資料', 'B. 為了保護 3.70 GB 官方紅皮書主庫不被動態爬蟲或未驗證社群留言污染，並區分權威層級', 'C. 因為 Python 不支援單一資料庫'],
+        ans: 1,
+        exp: '正確！分層隔離能確保官方紅皮書（Immutable Truth）純淨無污染，同時讓動態 APAR 與社群線索各司其職。'
+      },
+      {
+        q: '3. ResearchAgent（AI Agent）與傳統單輪 RAG 最大的差別是什麼？',
+        opts: ['A. AI Agent 會換成比較大的字體', 'B. AI Agent 具備 ReAct 思考迴圈，證據不足時會主動呼叫 8 大工具翻 PDF 原頁或查 APAR', 'C. AI Agent 不需要任何資料庫'],
+        ans: 1,
+        exp: '正確！ResearchAgent 能自主判斷證據是否齊全，並多輪呼叫 inspect_redbook_toc、read_pdf_pages、query_release_note_issues 等工具補齊佐證。'
+      },
+      {
+        q: '4. 早期為什麼網頁版曾針對 CMMVC1026E 回覆「您無需執行任何操作」？',
+        opts: ['A. 因為網頁版沒接網路', 'B. 因為原廠手冊寫了 User response: None，舊網頁版缺少專家提示詞與目錄降噪而照字面直譯', 'C. 因為 CMMVC1026E 不是錯誤碼'],
+        ans: 1,
+        exp: '正確！後來透過共用 rag_core.py、錯誤碼直通車、is_pure_toc_chunk 降噪與升級 prompts.py 徹底解決雙端落差。'
+      },
+      {
+        q: '5. 為什麼 chvolumegroup -suspend 曾經繞過了 497 條指令白名單？',
+        opts: ['A. 因為舊版白名單只檢查指令第一個字 (chvolumegroup 合法)，沒檢查後面的非法參數', 'B. 因為白名單檔案被刪除', 'C. 因為 -suspend 是官方預設參數'],
+        ans: 0,
+        exp: '正確！我們清理污染 SOP 後，將 GroundingAuditor 升級為「參數級檢查」並加上專屬回歸測試鎖死漏洞。'
+      }
+    ];
+
+    let quizIdx = 0;
+    let score = 0;
+    let answered = {};
+
+    function renderSingleQuiz() {
+      const item = quizData[quizIdx];
+      document.getElementById('quizIdxText').textContent = (quizIdx + 1);
+      document.getElementById('btnQuizPrev').disabled = (quizIdx === 0);
+      document.getElementById('btnQuizNext').disabled = (quizIdx === quizData.length - 1);
+
+      const userAns = answered[quizIdx];
+      const optsHtml = item.opts.map((opt, oi) => {
+        let cls = 'w-full text-left p-4 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors text-base md:text-lg';
+        if (userAns !== undefined) {
+          if (oi === item.ans) cls = 'w-full text-left p-4 rounded-xl border-2 border-[var(--success)] bg-[var(--success)]/10 font-bold text-base md:text-lg';
+          else if (oi === userAns) cls = 'w-full text-left p-4 rounded-xl border-2 border-[var(--error)] bg-[var(--error)]/10 text-base md:text-lg';
+        }
+        return `<button onclick="answerQuiz(${oi})" class="${cls}">${opt}</button>`;
+      }).join('');
+
+      let expHtml = '';
+      if (userAns !== undefined) {
+        const ok = (userAns === item.ans);
+        expHtml = `<div class="p-4 rounded-xl text-base md:text-lg font-semibold ${ok ? 'bg-[var(--success)]/10 text-[var(--success)]' : 'bg-[var(--error)]/10 text-[var(--error)]'}">${ok ? '✅ ' : '❌ '}${item.exp}</div>`;
+      }
+
+      document.getElementById('quizSingleCard').innerHTML = `
+        <div class="font-bold text-xl md:text-2xl">${item.q}</div>
+        <div class="space-y-3">${optsHtml}</div>
+        ${expHtml}
+      `;
+    }
+
+    function answerQuiz(oi) {
+      if (answered[quizIdx] !== undefined) return;
+      answered[quizIdx] = oi;
+      if (oi === quizData[quizIdx].ans) {
+        score++;
+        document.getElementById('quizScore').textContent = score;
+      }
+      renderSingleQuiz();
+    }
+    function nextQuiz() { if (quizIdx < quizData.length - 1) { quizIdx++; renderSingleQuiz(); } }
+    function prevQuiz() { if (quizIdx > 0) { quizIdx--; renderSingleQuiz(); } }
+    function resetQuiz() {
+      quizIdx = 0; score = 0; answered = {};
+      document.getElementById('quizScore').textContent = 0;
+      renderSingleQuiz();
+    }
+
+    goPage(1);
+    renderSingleQuiz();
+  </script>
+</body>
+</html>

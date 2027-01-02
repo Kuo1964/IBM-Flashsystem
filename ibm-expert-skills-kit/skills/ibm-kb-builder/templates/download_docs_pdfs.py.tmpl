@@ -1,0 +1,178 @@
+"""
+IBM Docs 網頁內嵌官方 PDF 全量探索與下載工具（Playwright Chrome Context 防 403 + SHA-256 跨版去重）
+1. 依版本由新到舊掃描 raw_data/web_cache/*.md 中所有官方 PDF 連結。
+2. 過濾已知退役或阻塞連線之舊主機，並透過 Playwright 本機 Chrome 的 context.request 下載突破 WAF 403。
+3. 依 product_profile.yaml 中的 version_key_prefix_regex 自動保留版本前綴檔名，並以 SHA-256 跨版本去重。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Set
+from urllib.parse import urlparse
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import config
+
+USER_AGENT: str = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+)
+
+_PDF_URL_RE = re.compile(r"https?://[^\s)\"'<>]+\.pdf(?:\?[^\s)\"'<>]*)?", re.IGNORECASE)
+_REL_PDF_RE = re.compile(r"\((/docs/en/[^\s)\"'<>]+\.pdf)\)", re.IGNORECASE)
+
+
+def compute_sha256(data: bytes) -> str:
+    """計算二進位內容的 SHA-256 雜湊值。"""
+    return hashlib.sha256(data).hexdigest()
+
+
+def collect_pdf_urls_from_cache(cache_dir: Path) -> List[str]:
+    """從已爬取的 Markdown 快取中依版本由新到舊收集所有官方 PDF 連結。"""
+    seed_order = {
+        u: idx for idx, u in enumerate(config.PROFILE.get("sources", {}).get("ibm_docs_urls", []))
+    }
+    dead_hosts = tuple(
+        str(h).lower()
+        for h in config.PROFILE.get("crawler", {}).get(
+            "dead_hosts",
+            ["publibfp.boulder.ibm.com", "public.dhe.ibm.com", "ibmdocs-test.dcs.ibm.com"],
+        )
+    )
+    md_files = list(cache_dir.glob("*.md"))
+
+    def _sort_key(p: Path) -> tuple[int, str]:
+        meta_path = p.with_suffix(".json")
+        if meta_path.exists():
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                return (seed_order.get(str(meta.get("seed", "")), 999), p.name)
+            except Exception:
+                pass
+        return (999, p.name)
+
+    urls: List[str] = []
+    seen: Set[str] = set()
+    for md_path in sorted(md_files, key=_sort_key):
+        text = md_path.read_text(encoding="utf-8", errors="ignore")
+        found = _PDF_URL_RE.findall(text) + [
+            f"https://www.ibm.com{rel}" for rel in _REL_PDF_RE.findall(text)
+        ]
+        for raw_url in found:
+            clean = raw_url.split("#", 1)[0].split("?", 1)[0].strip().rstrip(".,;:")
+            parsed = urlparse(clean)
+            host = parsed.netloc.lower()
+            if not host.endswith("ibm.com") or any(dead in host for dead in dead_hosts):
+                continue
+            if clean not in seen:
+                seen.add(clean)
+                urls.append(clean)
+    return urls
+
+
+def derive_unique_pdf_filename(url: str) -> str:
+    """由 URL 產生包含版本前綴（若命中 version_key_prefix_regex）的穩定檔名，避免覆蓋。"""
+    parsed = urlparse(url)
+    parts = [p for p in parsed.path.split("/") if p]
+    base_name = parts[-1] if parts else "document.pdf"
+    if not base_name.lower().endswith(".pdf"):
+        base_name += ".pdf"
+
+    prefix_pattern = str(
+        config.PROFILE.get("crawler", {}).get(
+            "version_key_prefix_regex", r"^[A-Z0-9]{5,8}_[0-9A-Za-z._-]+$"
+        )
+    )
+    try:
+        prefix_re = re.compile(prefix_pattern)
+    except re.error:
+        prefix_re = re.compile(r"^[A-Z0-9]{5,8}_[0-9A-Za-z._-]+$")
+
+    for seg in parts:
+        if prefix_re.match(seg):
+            return f"{seg}_{base_name}"
+    return base_name
+
+
+def download_all_discovered_pdfs() -> Dict[str, Any]:
+    """透過 Playwright Chrome Context 下載所有網頁中發現的官方 PDF，並以 SHA-256 跨版本去重。"""
+    from playwright.sync_api import sync_playwright
+    from playwright_stealth import Stealth
+
+    cache_dir = config.RAW_WEB_CACHE_DIR
+    pdf_dir = config.RAW_PDF_DIR
+    pdf_dir.mkdir(parents=True, exist_ok=True)
+
+    existing_hashes: Dict[str, str] = {}
+    for p in pdf_dir.glob("*.pdf"):
+        try:
+            existing_hashes[compute_sha256(p.read_bytes())] = p.name
+        except Exception:
+            continue
+
+    urls = collect_pdf_urls_from_cache(cache_dir)
+    downloaded = 0
+    skipped_dup = 0
+    failed = 0
+
+    if not urls:
+        return {"discovered": 0, "downloaded": 0, "skipped_dup": 0, "failed": 0}
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            channel="chrome",
+            headless=True,
+            args=["--disable-blink-features=AutomationControlled"],
+        )
+        context = browser.new_context(user_agent=USER_AGENT)
+        page = context.new_page()
+        Stealth().apply_stealth_sync(page)
+        try:
+            page.goto("https://www.ibm.com/docs/en", wait_until="domcontentloaded", timeout=30000)
+        except Exception:
+            pass
+
+        for url in urls:
+            filename = derive_unique_pdf_filename(url)
+            target = pdf_dir / filename
+            if target.exists():
+                skipped_dup += 1
+                continue
+            try:
+                resp = context.request.get(url, timeout=45000)
+                if not resp.ok:
+                    failed += 1
+                    continue
+                data = resp.body()
+                if not data.startswith(b"%PDF"):
+                    failed += 1
+                    continue
+                digest = compute_sha256(data)
+                if digest in existing_hashes:
+                    skipped_dup += 1
+                    continue
+                target.write_bytes(data)
+                existing_hashes[digest] = filename
+                downloaded += 1
+            except Exception:
+                failed += 1
+
+        browser.close()
+
+    return {
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "discovered": len(urls),
+        "downloaded": downloaded,
+        "skipped_dup": skipped_dup,
+        "failed": failed,
+    }
+
+
+if __name__ == "__main__":
+    print(json.dumps(download_all_discovered_pdfs(), ensure_ascii=False, indent=2))

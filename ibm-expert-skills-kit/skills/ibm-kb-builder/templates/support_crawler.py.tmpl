@@ -1,0 +1,304 @@
+"""
+IBM Support / Security Bulletins / Flashes / Release Notes 結構化爬蟲（第二層物理隔離庫）
+1. 直連 IBM Search JSON API 搜尋近 N 年（預設 5 年、符合 min_supported_version）的官方技術公告。
+2. 保留 HTML 表格轉 Markdown，優先以穩定 /node/<id> 推導 doc_id，並自動過濾超出版本或年限範圍的文件。
+3. 僅寫入獨立第二層 support_kb.sqlite3，嚴禁觸碰第一層靜態主知識庫。
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import random
+import re
+import sqlite3
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Sequence
+from urllib.parse import urlparse
+
+import httpx
+from bs4 import BeautifulSoup
+from markdownify import markdownify as md
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import config
+
+USER_AGENT: str = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+)
+IBM_SEARCH_API_URL: str = (
+    "https://www-api.ibm.com/search/api/v1/ibmcom/appid/dblue/responseFormat/json"
+)
+_NODE_ID_RE = re.compile(r"/node/(\d+)", re.IGNORECASE)
+_VERSION_RE = re.compile(r"\b([0-9]+\.[0-9]+(?:\.[0-9]+)*)\b")
+_ISO_DATE_RE = re.compile(r"\b(20\d{2}-\d{2}-\d{2})\b")
+_LONG_DATE_RE = re.compile(
+    r"\b(\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+20\d{2})\b",
+    re.IGNORECASE,
+)
+
+
+def derive_doc_id(url: str) -> str:
+    """從 IBM Support URL 推導穩定唯一的 doc_id（優先使用 /node/<id>）。"""
+    clean = url.split("#", 1)[0].strip()
+    m = _NODE_ID_RE.search(clean)
+    if m:
+        return f"ibm-node-{m.group(1)}"
+    parsed = urlparse(clean)
+    canonical = f"{parsed.netloc.lower()}{parsed.path.rstrip('/').lower()}"
+    return f"ibm-url-{hashlib.sha1(canonical.encode('utf-8')).hexdigest()[:16]}"
+
+
+def parse_date_to_iso(raw_text: str) -> str:
+    """將日期字串正規化為 YYYY-MM-DD。"""
+    if not raw_text:
+        return ""
+    m_iso = _ISO_DATE_RE.search(raw_text)
+    if m_iso:
+        return m_iso.group(1)
+    m_long = _LONG_DATE_RE.search(raw_text)
+    if m_long:
+        try:
+            return datetime.strptime(m_long.group(1), "%d %B %Y").strftime("%Y-%m-%d")
+        except ValueError:
+            pass
+    return ""
+
+
+def infer_doc_type(title: str, url: str) -> str:
+    """依標題與網址推斷 IBM Support 文件分類。"""
+    blob = f"{title} {url}".lower()
+    if "security bulletin" in blob or "cve-" in blob:
+        return "security_bulletin"
+    if any(k in blob for k in ("release note", "what's new", "fix list", "summary of changes")):
+        return "release_note"
+    if "flash" in blob or "alert" in blob:
+        return "support_flash"
+    if "apar" in blob or re.search(r"\b(?:ij|dt|iv|ph)[0-9]{5,6}\b", blob):
+        return "apar"
+    return "technote"
+
+
+def is_within_scope(
+    published_or_modified: str,
+    versions: Sequence[str],
+    lookback_years: int = 5,
+    min_version: str = "1.0",
+) -> bool:
+    """判斷公告是否落於近 N 年或大於等於最低納管版本範圍內。"""
+    if published_or_modified:
+        iso = parse_date_to_iso(published_or_modified)
+        if iso:
+            try:
+                dt = datetime.strptime(iso, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+                cutoff = datetime.now(timezone.utc) - timedelta(days=365 * lookback_years)
+                if dt < cutoff:
+                    return False
+            except ValueError:
+                pass
+    if versions:
+        try:
+            min_t = tuple(int(x) for x in min_version.split(".")[:2])
+            for v in versions:
+                vt = tuple(int(x) for x in v.split(".")[:2])
+                if vt >= min_t:
+                    return True
+        except ValueError:
+            pass
+    return True
+
+
+def _html_table_to_markdown(table_tag: Any) -> str:
+    """將 HTML <table> 轉為標準 Markdown 表格。"""
+    rows: List[List[str]] = []
+    for tr in table_tag.find_all("tr"):
+        cells = tr.find_all(["th", "td"])
+        if not cells:
+            continue
+        vals = [
+            re.sub(r"\s+", " ", c.get_text(" ", strip=True)).replace("|", "\\|")
+            for c in cells
+        ]
+        if any(vals):
+            rows.append(vals)
+    if not rows:
+        return ""
+    col_count = max(len(r) for r in rows)
+    norm = [r + [""] * (col_count - len(r)) for r in rows]
+    header = "| " + " | ".join(norm[0]) + " |"
+    sep = "| " + " | ".join(["---"] * col_count) + " |"
+    body = ["| " + " | ".join(r) + " |" for r in norm[1:]]
+    return "\n".join([header, sep] + body)
+
+
+def search_ibm_support_urls(queries: Sequence[str], per_query_limit: int = 30) -> List[Dict[str, str]]:
+    """直連 IBM Search JSON API 探索官方 Support 公告 URL 清單。"""
+    discovered: Dict[str, Dict[str, str]] = {}
+    with httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=30.0, follow_redirects=True) as client:
+        for q in queries:
+            try:
+                resp = client.get(
+                    IBM_SEARCH_API_URL,
+                    params={"q": q, "size": per_query_limit, "lang": "en", "cc": "us"},
+                )
+                if resp.status_code != 200:
+                    continue
+                payload = resp.json()
+                hits = payload.get("hits", {}).get("hits", [])
+                for hit in hits:
+                    src = hit.get("_source", {}) if isinstance(hit, dict) else {}
+                    url = str(src.get("url", "") or "").split("#", 1)[0].strip()
+                    if not url or "ibm.com/support" not in url.lower():
+                        continue
+                    discovered[url] = {
+                        "url": url,
+                        "title": str(src.get("title", "") or ""),
+                        "modified": str(src.get("dcdate", "") or src.get("date", "") or ""),
+                    }
+            except Exception:
+                continue
+            time.sleep(random.uniform(0.6, 1.2))
+    return list(discovered.values())
+
+
+def _upsert_support_doc(doc: Dict[str, Any]) -> None:
+    """將單筆 Support 公告寫入第二層隔離庫 support_kb.sqlite3（WAL 模式）。"""
+    with sqlite3.connect(config.SUPPORT_SQLITE_PATH) as conn:
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS support_docs (
+                doc_id TEXT PRIMARY KEY,
+                source_type TEXT NOT NULL,
+                title TEXT NOT NULL,
+                url TEXT NOT NULL,
+                published_at TEXT DEFAULT '',
+                content_hash TEXT NOT NULL,
+                raw_markdown TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO support_docs
+            (doc_id, source_type, title, url, published_at, content_hash, raw_markdown, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(doc_id) DO UPDATE SET
+                source_type=excluded.source_type,
+                title=excluded.title,
+                url=excluded.url,
+                published_at=excluded.published_at,
+                content_hash=excluded.content_hash,
+                raw_markdown=excluded.raw_markdown,
+                updated_at=excluded.updated_at;
+            """,
+            (
+                doc["doc_id"],
+                doc["source_type"],
+                doc["title"],
+                doc["url"],
+                doc["published_at"],
+                doc["content_hash"],
+                doc["raw_markdown"],
+                datetime.now(timezone.utc).isoformat(),
+            ),
+        )
+        conn.commit()
+
+
+def sync_support_kb(dry_run: bool = False) -> Dict[str, Any]:
+    """依據 product_profile.yaml 探索並增量同步第二層 IBM Support 知識庫。"""
+    sources = config.PROFILE.get("sources", {})
+    queries = list(sources.get("support_search_queries", []))
+    if not queries:
+        queries = [
+            f"{config.PRODUCT_NAME} security bulletin",
+            f"{config.PRODUCT_NAME} flash alert",
+            f"{config.PRODUCT_NAME} release notes",
+        ]
+    seed_urls = [{"url": str(u), "title": "", "modified": ""} for u in sources.get("support_seed_urls", [])]
+
+    if dry_run:
+        return {
+            "status": "dry_run",
+            "product_id": config.PRODUCT_ID,
+            "queries": queries,
+            "support_db": str(config.SUPPORT_SQLITE_PATH),
+        }
+
+    candidates = {item["url"]: item for item in seed_urls}
+    for item in search_ibm_support_urls(queries):
+        candidates.setdefault(item["url"], item)
+
+    saved = 0
+    skipped = 0
+    with httpx.Client(headers={"User-Agent": USER_AGENT}, timeout=30.0, follow_redirects=True) as client:
+        for url, meta in candidates.items():
+            try:
+                resp = client.get(url)
+                if resp.status_code != 200:
+                    skipped += 1
+                    continue
+                soup = BeautifulSoup(resp.text, "html.parser")
+                title = meta.get("title") or (soup.title.string.strip() if soup.title and soup.title.string else url)
+                for noisy in soup(["script", "style", "noscript", "nav", "footer", "header"]):
+                    noisy.decompose()
+                main_node = soup.find("main") or soup.find("article") or soup.body or soup
+                table_map: Dict[str, str] = {}
+                for idx, tbl in enumerate(main_node.find_all("table")):
+                    token = f"IBMSUPPORTTABLE{idx}END"
+                    table_map[token] = _html_table_to_markdown(tbl)
+                    tbl.replace_with(soup.new_string(f"\n\n{token}\n\n"))
+                md_text = md(str(main_node), heading_style="ATX", bullets="-")
+                for token, md_tbl in table_map.items():
+                    md_text = md_text.replace(token, md_tbl)
+                if len(md_text.strip()) < 100:
+                    skipped += 1
+                    continue
+
+                versions = _VERSION_RE.findall(md_text)
+                pub_date = parse_date_to_iso(meta.get("modified", "") or md_text[:1000])
+                if not is_within_scope(
+                    pub_date,
+                    versions,
+                    lookback_years=config.SUPPORT_LOOKBACK_YEARS,
+                    min_version=config.SUPPORT_MIN_VERSION,
+                ):
+                    skipped += 1
+                    continue
+
+                _upsert_support_doc(
+                    {
+                        "doc_id": derive_doc_id(url),
+                        "source_type": infer_doc_type(title, url),
+                        "title": title,
+                        "url": url,
+                        "published_at": pub_date,
+                        "content_hash": hashlib.sha256(md_text.encode("utf-8")).hexdigest(),
+                        "raw_markdown": md_text.strip(),
+                    }
+                )
+                saved += 1
+                time.sleep(random.uniform(0.5, 1.1))
+            except Exception:
+                skipped += 1
+
+    return {"status": "completed", "candidates": len(candidates), "saved": saved, "skipped": skipped}
+
+
+def main() -> None:
+    """命令列入口。"""
+    parser = argparse.ArgumentParser(description="IBM Support JSON API 結構化爬蟲（第二層隔離庫）")
+    parser.add_argument("--dry-run", action="store_true", help="僅驗證查詢設定，不執行爬取")
+    args = parser.parse_args()
+    print(json.dumps(sync_support_kb(dry_run=args.dry_run), ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

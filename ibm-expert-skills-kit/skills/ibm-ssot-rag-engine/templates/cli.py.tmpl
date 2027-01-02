@@ -1,0 +1,41 @@
+"""
+統一命令列工具 (CLI)
+提供專家問答（與 Web / MCP 完全一致）、知識庫統計與檢索功能。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+
+import rag_core
+
+
+def main() -> None:
+    """CLI 主入口。"""
+    parser = argparse.ArgumentParser(description="IBM 產品專家系統命令列工具")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    q_parser = sub.add_parser("query", help="向 SSOT 專家引擎提問")
+    q_parser.add_argument("text", type=str, help="技術問題內容")
+    q_parser.add_argument("--top-k", type=int, default=12, help="檢索切片數量")
+    q_parser.add_argument("--json", action="store_true", help="以 JSON 格式輸出完整結果")
+
+    sub.add_parser("stats", help="檢視知識庫統計資訊")
+
+    args = parser.parse_args()
+    if args.command == "query":
+        res = rag_core.ask_expert(query=args.text, top_k=args.top_k)
+        if args.json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            print(res["answer"])
+            if not res["audit"]["passed"]:
+                print("\n[防幻覺審計提醒]", "; ".join(res["audit"]["violations"]))
+    elif args.command == "stats":
+        stats = rag_core.get_engine().primary_store.get_stats()
+        print(json.dumps(stats, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,99 @@
+"""
+跨端一致性、防幻覺、跨版本正規化去重與每 100 筆斷點續傳自動化回歸測試
+"""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any, Dict, List
+from unittest.mock import patch
+
+import ingest
+import rag_core
+from grounding_auditor import GroundingAuditor
+
+
+class _DummyStore:
+    """記憶體內模擬向量庫，驗證每 100 筆批次 flush 行為。"""
+
+    def __init__(self) -> None:
+        self.batches: List[int] = []
+        self.items: List[Dict[str, Any]] = []
+
+    def upsert_chunks(self, records: List[Dict[str, Any]]) -> None:
+        self.batches.append(len(records))
+        self.items.extend(records)
+
+
+class TestConsistencyAndGrounding(unittest.TestCase):
+    """驗證防幻覺審計規則、SSOT 單一入口一致性與每 100 筆斷點入庫。"""
+
+    def test_grounding_auditor_requires_citation(self) -> None:
+        auditor = GroundingAuditor()
+        bad = auditor.audit_answer("這是一段沒有來源引用的回答。")
+        self.assertFalse(bad["passed"])
+
+        good = auditor.audit_answer("請參考官方安裝指引 [來源: manual.pdf, 第 10 頁]。")
+        self.assertTrue(good["passed"])
+
+    def test_ssot_singleton_shared(self) -> None:
+        engine_a = rag_core.get_engine()
+        engine_b = rag_core.get_engine()
+        self.assertIs(engine_a, engine_b)
+
+    def test_ask_expert_returns_consistent_schema(self) -> None:
+        engine = rag_core.get_engine()
+        with patch.object(engine, "_call_llm", return_value="官方標準步驟 [來源: guide.pdf, 第 3 頁]"):
+            res1 = rag_core.ask_expert("如何檢查系統狀態？", top_k=3, use_research_agent=False)
+            res2 = rag_core.ask_expert("如何檢查系統狀態？", top_k=3, use_research_agent=False)
+        self.assertEqual(res1["answer"], res2["answer"])
+        self.assertTrue(res1["audit"]["passed"])
+
+    def test_cross_version_dedup_normalizes_version_numbers(self) -> None:
+        h_new = ingest.compute_chunk_dedup_hash("Run health check in version 6.0.1 [docs](https://ibm.com/6.0.1/a)")
+        h_old = ingest.compute_chunk_dedup_hash("Run health check in version 5.2.3 [docs](https://ibm.com/5.2.3/a)")
+        self.assertEqual(h_new, h_old)
+
+    def test_incremental_batch_writer_flushes_every_100_and_resumes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = root / "manifest.json"
+            hashes_path = root / "global_content_hashes.json"
+            checkpoint_path = root / "ingest_checkpoint.json"
+
+            store = _DummyStore()
+            manifest: Dict[str, Any] = {"pdfs": {}, "urls": {}, "web_cache": {}}
+            global_hashes: set[str] = set()
+            writer = ingest.IncrementalBatchWriter(
+                store=store,  # type: ignore[arg-type]
+                manifest=manifest,
+                global_hashes=global_hashes,
+                flush_threshold=100,
+                manifest_path=manifest_path,
+                hashes_path=hashes_path,
+                checkpoint_path=checkpoint_path,
+            )
+
+            # 寫入 120 筆唯一切片：應於滿 100 筆時自動觸發第 1 次 flush，剩餘 20 筆於結尾 flush
+            for idx in range(120):
+                writer.add_document_chunks(
+                    records=[{"id": f"c_{idx}", "content": f"unique technical content #{idx}", "metadata": {}}],
+                    manifest_section="web_cache",
+                    manifest_key=f"doc_{idx}.md",
+                    file_hash=f"hash_{idx}",
+                )
+            self.assertEqual(store.batches, [100])
+            self.assertTrue(manifest_path.exists())
+            self.assertTrue(checkpoint_path.exists())
+
+            writer.flush()
+            self.assertEqual(store.batches, [100, 20])
+            saved_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertEqual(len(saved_manifest["web_cache"]), 120)
+
+
+if __name__ == "__main__":
+    unittest.main()

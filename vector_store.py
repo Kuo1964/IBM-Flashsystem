@@ -830,8 +830,9 @@ def antigravity_code_search(query_text: str, expanded_terms: List[str] = None) -
         "1500", "1000", "1024", "2048", "4096", "8000", "8080", "8888", "8443", "9216"
     }
     
-    # 1. 抓取候選代碼 (6 位數 Event ID、3~4 位數 Error Code)
-    raw_numbers = re.findall(r'(0\d{5}|[1-9]\d{2,3})', all_str)
+    # 1. 抓取獨立的候選代碼 (6 位數 Event ID、3~4 位數 Error Code)，禁止從 CMMVCxxxxE 或 SVAPAR-xxxxxx 等完整代碼中間硬切
+    cleaned_for_codes = re.sub(r'\b(?:CMMVC|SVAPAR|APAR|IJ|IT|TS|CVE)[-_]?\d+[A-Z]?\b', ' ', all_str, flags=re.IGNORECASE)
+    raw_numbers = re.findall(r'(?<!\d)(0\d{5}|[1-9]\d{2,3})(?!\d)', cleaned_for_codes)
     candidate_codes = [n for n in raw_numbers if n not in KNOWN_MODELS_AND_SYSTEM_VALUES]
     
     if not candidate_codes:
@@ -873,7 +874,16 @@ def antigravity_code_search(query_text: str, expanded_terms: List[str] = None) -
                 matched_line = None
                 for line in doc_text.split("\n"):
                     l_str = line.strip()
-                    if re.search(rf'(?:\|\s*{code}\s*\||\b{code}\b)', l_str) and not l_str.startswith("- ["):
+                    if not l_str or l_str.startswith("- ["):
+                        continue
+                    if re.search(
+                        r"tremorhub\.com|pubmatic\.com|bat\.bing\.com|rlcdn\.com|casalemedia\.com|"
+                        r"truste_domain_list|msclkid=|evt=pageLoad|cookie preferences",
+                        l_str,
+                        re.IGNORECASE,
+                    ):
+                        continue
+                    if re.search(rf'(?:\|\s*{code}\s*\||\b{code}\b)', l_str):
                         matched_line = l_str
                         break
                         
