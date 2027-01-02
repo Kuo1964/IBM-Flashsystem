@@ -107,7 +107,8 @@ def _utc_now_iso() -> str:
 
 def compute_content_hash(title: str, markdown_body: str) -> str:
     """計算標題與正文的 SHA-256 雜湊，用於增量同步內容去重。"""
-    normalized = f"{title.strip()}\n{re.sub(r'[ \\t]+', ' ', markdown_body.strip())}"
+    collapsed = re.sub(r'[ \\t]+', ' ', markdown_body.strip())
+    normalized = f"{title.strip()}\n{collapsed}"
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
